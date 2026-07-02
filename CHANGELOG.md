@@ -6,6 +6,8 @@ This project follows a simple release format inspired by Keep a Changelog and us
 
 ## Unreleased
 
+## 0.3.0 - 2026-07-02
+
 ### Added
 
 - Dedicated provider-token detection for common API key and token prefixes across OpenAI, Anthropic, GitHub, GitLab, Hugging Face, Stripe, Slack, Telegram, SendGrid, AWS, Google, npm, PyPI, Docker Hub, Netlify, DigitalOcean, and Terraform Cloud.
