@@ -6,6 +6,12 @@ This project follows a simple release format inspired by Keep a Changelog and us
 
 ## Unreleased
 
+## 0.3.3 - 2026-07-03
+
+### Security
+
+- Reject output paths that resolve to the same filesystem target as the input file, preventing equivalent path spellings such as `input.txt` and `./input.txt` from modifying the input file in place.
+
 ## 0.3.2 - 2026-07-03
 
 ### Fixed

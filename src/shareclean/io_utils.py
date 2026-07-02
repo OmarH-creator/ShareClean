@@ -12,6 +12,7 @@ Public interface:
 
 from __future__ import annotations
 
+from pathlib import Path
 import sys
 
 
@@ -29,6 +30,26 @@ def _stream_encoding(stream: object) -> str:
 
 def _stream_errors(stream: object) -> str:
     return getattr(stream, "errors", None) or "strict"
+
+
+def _targets_input_file(path: str, input_path: str | None) -> bool:
+    if input_path is None:
+        return False
+    if path == input_path:
+        return True
+
+    output_target = Path(path)
+    input_target = Path(input_path)
+    try:
+        if output_target.exists() and input_target.exists():
+            return output_target.samefile(input_target)
+    except OSError:
+        pass
+
+    try:
+        return output_target.resolve(strict=False) == input_target.resolve(strict=False)
+    except (OSError, RuntimeError):
+        return False
 
 
 def read_input(path: str | None) -> tuple[str, str]:
@@ -112,7 +133,7 @@ def write_output(text: str, path: str | None, input_path: str | None) -> None:
             raise ShareCleanIOError(f"Error: Cannot write to stdout: {exc}") from exc
         return
 
-    if path == input_path:
+    if _targets_input_file(path, input_path):
         raise ShareCleanIOError("Error: Output path must differ from input path.")
 
     try:

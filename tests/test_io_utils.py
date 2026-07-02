@@ -153,6 +153,45 @@ class TestWriteOutputSamePathGuard(unittest.TestCase):
         with self.assertRaises(ShareCleanIOError):
             write_output("content", tmp_path, tmp_path)
 
+    def test_equivalent_relative_path_raises_and_preserves_input(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            input_path = os.path.join(tmp_dir, "input.txt")
+            with open(input_path, mode="w", encoding="utf-8", newline="") as fh:
+                fh.write("original content\n")
+
+            previous_cwd = os.getcwd()
+            try:
+                os.chdir(tmp_dir)
+                with self.assertRaises(ShareCleanIOError) as ctx:
+                    write_output(
+                        "sanitized content\n",
+                        os.path.join(".", "input.txt"),
+                        "input.txt",
+                    )
+            finally:
+                os.chdir(previous_cwd)
+
+            self.assertIn("differ from input path", str(ctx.exception))
+            with open(input_path, mode="r", encoding="utf-8", newline="") as fh:
+                self.assertEqual(fh.read(), "original content\n")
+
+    def test_relative_output_rejects_absolute_input_alias(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            input_path = os.path.join(tmp_dir, "input.txt")
+            with open(input_path, mode="w", encoding="utf-8", newline="") as fh:
+                fh.write("original content\n")
+
+            previous_cwd = os.getcwd()
+            try:
+                os.chdir(tmp_dir)
+                with self.assertRaises(ShareCleanIOError):
+                    write_output("sanitized content\n", "input.txt", input_path)
+            finally:
+                os.chdir(previous_cwd)
+
+            with open(input_path, mode="r", encoding="utf-8", newline="") as fh:
+                self.assertEqual(fh.read(), "original content\n")
+
 
 # ---------------------------------------------------------------------------
 # write_output — write to new file, original untouched

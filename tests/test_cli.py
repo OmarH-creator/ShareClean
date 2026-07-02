@@ -51,7 +51,7 @@ class TestVersionFlag(unittest.TestCase):
             with self.assertRaises(SystemExit) as ctx:
                 main()
         self.assertEqual(ctx.exception.code, 0)
-        self.assertIn("shareclean 0.3.2", stdout.getvalue())
+        self.assertIn("shareclean 0.3.3", stdout.getvalue())
         self.assertEqual(stderr.getvalue(), "")
 
 
@@ -80,6 +80,29 @@ class TestNormalMode(unittest.TestCase):
         finally:
             os.unlink(input_path)
             os.unlink(output_path)
+
+    def test_output_rejects_equivalent_input_path(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            input_path = os.path.join(tmp_dir, "input.txt")
+            with open(input_path, mode="w", encoding="utf-8", newline="") as handle:
+                handle.write("password=fake-secret-value\n")
+
+            previous_cwd = os.getcwd()
+            try:
+                os.chdir(tmp_dir)
+                code, out, err = run_cli(
+                    "--output",
+                    os.path.join(".", "input.txt"),
+                    "input.txt",
+                )
+            finally:
+                os.chdir(previous_cwd)
+
+            self.assertEqual(code, 2)
+            self.assertEqual(out, "")
+            self.assertIn("Output path must differ from input path", err)
+            with open(input_path, encoding="utf-8", newline="") as handle:
+                self.assertEqual(handle.read(), "password=fake-secret-value\n")
 
     def test_missing_file_exits_2(self) -> None:
         code, out, err = run_cli("/nonexistent/path/to/missing_file.txt")
