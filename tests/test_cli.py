@@ -268,6 +268,14 @@ class TestCheckMode(unittest.TestCase):
         finally:
             os.unlink(path)
 
+    def test_fail_on_generic_sensitive_key_rule(self) -> None:
+        path = _write_tempfile("REDIS_PASSWORD=redispass\n")
+        try:
+            code, _out, _err = run_cli("--check", "--fail-on", "rule:SC019", path)
+            self.assertEqual(code, 1)
+        finally:
+            os.unlink(path)
+
     def test_ignore_for_check_does_not_disable_redaction_decision_only(self) -> None:
         path = _write_tempfile("email=user@example.com\n")
         try:

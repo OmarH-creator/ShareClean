@@ -27,6 +27,7 @@ VALID_RULE_IDS = frozenset({
     "SC016",
     "SC017",
     "SC018",
+    "SC019",
 })
 
 

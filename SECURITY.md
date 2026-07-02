@@ -6,7 +6,8 @@ ShareClean is a local-first redaction tool. It is designed to reduce the chance 
 
 | Version | Supported |
 |---|---|
-| `0.1.x` | Yes |
+| `0.3.x` | Yes |
+| `< 0.3.0` | No |
 
 ## Reporting a Vulnerability
 
