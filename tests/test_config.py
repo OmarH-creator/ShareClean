@@ -150,11 +150,15 @@ class TestEnvironmentParsing(unittest.TestCase):
                 environ={
                     "SHARECLEAN_REDACT_EMAIL": "off",
                     "SHARECLEAN_REDACT_PRIVATE_IP": "yes",
+                    "SHARECLEAN_REDACT_PHONE": "true",
+                    "SHARECLEAN_REDACT_MAC_ADDRESS": "on",
                 },
                 start=Path(tmp),
             )
         self.assertFalse(config.redact_email)
         self.assertTrue(config.redact_private_ip)
+        self.assertTrue(config.redact_phone)
+        self.assertTrue(config.redact_mac_address)
 
     def test_invalid_boolean_environment_value_errors(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -175,6 +179,35 @@ class TestEnvironmentParsing(unittest.TestCase):
             )
         self.assertEqual(config.fail_on, ["severity:high"])
         self.assertEqual(config.ignore_for_check, ["category:pii_email"])
+
+
+class TestCustomPatternsConfig(unittest.TestCase):
+    def test_custom_patterns_load_from_project_config(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / ".shareclean.toml"
+            path.write_text(
+                "\n".join([
+                    "custom_patterns = [",
+                    "  { name = 'Employee ID', pattern = 'EMP-[0-9]{6}' },",
+                    "  { name = 'Tenant', pattern = 'tenant=(?P<value>[a-z0-9-]+)', replacement = '[TENANT]' },",
+                    "]",
+                ]),
+                encoding="utf-8",
+            )
+            config = load_config(environ={}, start=Path(tmp))
+        self.assertEqual(len(config.custom_patterns or []), 2)
+        self.assertEqual(config.custom_patterns[0]["name"], "Employee ID")
+
+    def test_invalid_custom_pattern_errors(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / ".shareclean.toml"
+            path.write_text(
+                "custom_patterns = [{ name = 'Bad', pattern = '[' }]\n",
+                encoding="utf-8",
+            )
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(environ={}, start=Path(tmp))
+        self.assertIn("custom_patterns[1].pattern is invalid", str(ctx.exception))
 
 
 if __name__ == "__main__":

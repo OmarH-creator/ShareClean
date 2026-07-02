@@ -15,15 +15,46 @@ FIXTURE_DIR = Path(__file__).parent / "fixtures"
 MANIFEST = FIXTURE_DIR / "corpus_manifest.json"
 FAKE_MARKERS = ("fake", "test", "testing", "example", "demo")
 SENSITIVE_LOOKING_PATTERNS = (
+    re.compile(r"sk-(?:proj-)?[A-Za-z0-9_-]+"),
+    re.compile(r"sk-ant-[A-Za-z0-9_-]+"),
     re.compile(r"ghp_[A-Za-z0-9_]+"),
+    re.compile(r"github_pat_[A-Za-z0-9_]+"),
+    re.compile(r"glpat-[A-Za-z0-9_-]+"),
+    re.compile(r"hf_[A-Za-z0-9]+"),
+    re.compile(r"[sp]k_(?:live|test)_[A-Za-z0-9]+"),
+    re.compile(r"xox[bpa]-[A-Za-z0-9-]+"),
+    re.compile(r"xapp-[A-Za-z0-9-]+"),
+    re.compile(r"\d{6,}:[A-Za-z0-9_-]{20,}"),
+    re.compile(r"SG\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"),
+    re.compile(r"npm_[A-Za-z0-9]+"),
+    re.compile(r"pypi-[A-Za-z0-9_-]+"),
+    re.compile(r"https://hooks\.slack\.com/services/\S+"),
+    re.compile(r"https://(?:discord|discordapp)\.com/api/webhooks/\S+"),
+    re.compile(r"(?i)\bSAML(?:Response|Request)\s*[:=]\s*\S+"),
+    re.compile(r"(?is)<(?:[\w.-]+:)?Assertion\b[\s\S]*?</(?:[\w.-]+:)?Assertion>"),
+    re.compile(r"(?i)\bdocker\s+login\b.*(?:--password|-p)\s+\S+"),
+    re.compile(r"(?i)--from-literal=[A-Za-z0-9_.-]+=\S+"),
+    re.compile(r"(?i)--docker-password(?:=|\s+)\S+"),
     re.compile(r"AKIA[A-Z0-9]+"),
     re.compile(r"(?i)\bauthorization\s*:\s*bearer\s+\S+"),
     re.compile(
-        r"(?i)\b(?:password|passwd|pwd|api[_-]?key|apikey|token|"
-        r"access[_-]?token|refresh[_-]?token|secret|client[_-]?secret)"
-        r"\s*[:=]\s*\S+"
+        r"(?i)\b(?:cookie|set-cookie)\s*:.*\b(?:sessionid|auth[_-]?token|"
+        r"csrf[_-]?token|csrftoken|remember[_-]?me)\s*=\s*[^;\s,]+"
     ),
-    re.compile(r"(?i)\b(?:postgres(?:ql)?|mysql|mongodb|redis)://\S+"),
+    re.compile(
+        r"(?i)[?&](?:token|api[_-]?key|apikey|key|password|secret|"
+        r"access[_-]?token|refresh[_-]?token|auth|signature|sig)=\S+"
+    ),
+    re.compile(r"(?i)--(?:password|passwd|pwd|token|secret|api[-_]?key)\b[=\s]+\S+"),
+    re.compile(
+        r"(?i)(?<![\w-])[\"']?(?:password|passwd|pwd|api[_-]?key|apikey|token|"
+        r"access[_-]?token|refresh[_-]?token|secret|client[_-]?secret)"
+        r"[\"']?\s*[:=]\s*\S+"
+    ),
+    re.compile(
+        r"(?i)\b(?:postgres(?:ql)?|mysql|mongodb|redis|smtp(?:s)?|"
+        r"jdbc:(?:postgresql|mysql|mariadb|sqlserver|oracle|redis))://\S+"
+    ),
     re.compile(
         r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|"
         r"172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|"

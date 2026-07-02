@@ -16,8 +16,23 @@ Do not renumber or casually repurpose existing IDs. Add a new ID when a detector
 | `SC006` | Local user path | `pii_path` | `medium` | Yes | `[USER]` |
 | `SC007` | Private IP address | `internal_network` | `medium` | No | `[PRIVATE-IP]` |
 | `SC008` | PEM private-key block | `private_key` | `critical` | Yes | `[PRIVATE-KEY REDACTED]` |
+| `SC009` | Known provider API token | `token` | `high` | Yes | Generic redaction label |
+| `SC010` | Webhook URL | `token` | `critical` | Yes | `[WEBHOOK REDACTED]` |
+| `SC011` | URL query secret | `credential` | `high` | Yes | Generic redaction label |
+| `SC012` | Cookie secret | `token` | `high` | Yes | Generic redaction label |
+| `SC013` | CLI secret argument | `credential` | `high` | Yes | Generic redaction label |
+| `SC014` | XML secret element | `credential` | `high` | Yes | Generic redaction label |
+| `SC015` | SAML assertion | `token` | `critical` | Yes | `[SAML REDACTED]` |
+| `SC016` | Docker or Kubernetes secret | `credential` | `high` | Yes | Generic redaction label |
+| `SC017` | Phone number | `pii_phone` | `medium` | No | `[PHONE REDACTED]` |
+| `SC018` | MAC address | `pii_hardware` | `low` | No | `[MAC REDACTED]` |
+| `CUSTOM###` | User custom regex | `custom` | `high` | Configured by user | Generic redaction label or configured replacement |
 
 The generic redaction label defaults to `[REDACTED]` and can be changed with `--redaction-label TEXT` or config.
+
+`SC001` recognizes common JSON, YAML, TOML, INI, and environment-style assignments and redacts only the value span where possible. `SC004` redacts only the credential component in supported database, cache, JDBC, and SMTP-style URLs. `SC007` covers private IPv4 and IPv6 addresses when private-IP redaction is enabled.
+
+Custom regex rules redact the whole match by default. If the regex defines a named capture group called `value`, ShareClean redacts only that group.
 
 ## Location Conventions
 

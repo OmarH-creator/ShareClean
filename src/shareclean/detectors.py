@@ -22,9 +22,12 @@ VALID_CATEGORIES = frozenset({
     "token",
     "connection_string",
     "pii_email",
+    "pii_phone",
     "pii_path",
+    "pii_hardware",
     "internal_network",
     "private_key",
+    "custom",
 })
 
 VALID_SEVERITIES = ("low", "medium", "high", "critical")
@@ -54,6 +57,22 @@ def _group_span(name: str) -> SpanGetter:
     return lambda match: match.span(name)
 
 
+def _first_group_span(*names: str) -> SpanGetter:
+    def span(match: re.Match[str]) -> tuple[int, int]:
+        for name in names:
+            if match.group(name) is not None:
+                return match.span(name)
+        return match.span()
+
+    return span
+
+
+def _value_or_full_span(match: re.Match[str]) -> tuple[int, int]:
+    if "value" in match.re.groupindex and match.group("value") is not None:
+        return match.span("value")
+    return match.span()
+
+
 # ---------------------------------------------------------------------------
 # Compiled patterns
 # ---------------------------------------------------------------------------
@@ -64,7 +83,9 @@ _PEM_PRIVATE_KEY_PATTERN = re.compile(
 )
 
 _CONNECTION_STRING_PATTERN = re.compile(
-    r"(?P<scheme>postgres(?:ql)?|mysql|mongodb|redis)://"
+    r"(?P<scheme>postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|"
+    r"redis(?:s)?|rediss|mssql|sqlserver|oracle|smtp(?:s)?|"
+    r"jdbc:(?:postgresql|mysql|mariadb|sqlserver|oracle|redis))://"
     r"(?P<userinfo>[^:@/\s]*):"
     r"(?P<password>[^@\s]+)"
     r"@(?P<hostdb>[^\s,;]+)",
@@ -72,14 +93,141 @@ _CONNECTION_STRING_PATTERN = re.compile(
 )
 
 _BEARER_TOKEN_PATTERN = re.compile(
-    r"authorization\s*:\s*bearer\s+(?P<value>\S+)",
+    r"\bauthorization\s*[:=]\s*bearer\s+(?P<value>[^\s,;]+)",
     re.IGNORECASE,
 )
 
+_SECRET_KEY_NAMES = (
+    r"_?auth[_-]?token|authorization|bearer|password|passwd|pwd|secret|"
+    r"client[_-]?secret|api[_-]?key|apikey|token|access[_-]?token|"
+    r"refresh[_-]?token|id[_-]?token|session[_-]?id|sessionid|"
+    r"csrf[_-]?token|csrftoken|jwt|jwt[_-]?secret|private[_-]?key|"
+    r"private[_-]?key[_-]?id|account[_-]?key|shared[_-]?access[_-]?signature|"
+    r"openai[_-]?api[_-]?key|anthropic[_-]?api[_-]?key|"
+    r"github[_-]?token|gitlab[_-]?token|huggingface[_-]?token|"
+    r"hf[_-]?token|stripe[_-]?(?:secret|publishable)?[_-]?key|"
+    r"slack[_-]?token|discord[_-]?token|telegram[_-]?token|"
+    r"twilio[_-]?(?:api[_-]?)?key|sendgrid[_-]?api[_-]?key|"
+    r"mailgun[_-]?api[_-]?key|"
+    r"aws[_-]?(?:access[_-]?key[_-]?id|secret[_-]?access[_-]?key|"
+    r"session[_-]?token)|azure[_-]?(?:storage[_-]?key|sas[_-]?token)|"
+    r"google[_-]?(?:api[_-]?key|application[_-]?credentials|"
+    r"client[_-]?secret)|firebase[_-]?api[_-]?key|"
+    r"cloudflare[_-]?api[_-]?token|digitalocean[_-]?token|"
+    r"vercel[_-]?token|netlify[_-]?token|docker(?:hub)?[_-]?token|"
+    r"npm[_-]?token|pypi[_-]?token|terraform(?:[_-]?cloud)?[_-]?token|"
+    r"database[_-]?url|redis[_-]?url|mongo(?:db)?[_-]?(?:uri|url)|"
+    r"smtp[_-]?(?:password|url)"
+)
+
 _KEY_VALUE_SECRET_PATTERN = re.compile(
-    r"(?im)\b(?:password|passwd|pwd|api[_-]?key|apikey|token|"
-    r"access[_-]?token|refresh[_-]?token|secret|client[_-]?secret)"
-    r"\s*[:=]\s*(?P<value>[^\s,;]+)"
+    rf"(?im)(?P<prefix>(?<![\w-])(?P<key>[\"']?(?:{_SECRET_KEY_NAMES})[\"']?)"
+    r"\s*[:=]\s*)"
+    r"(?:"
+    r"(?P<quote>[\"'])(?P<quoted_value>(?:\\.|[^\\\"'\r\n])*)(?P=quote)"
+    r"|(?P<bare_value>[^\s,;#}\]]+)"
+    r")"
+)
+
+_XML_SECRET_ELEMENT_PATTERN = re.compile(
+    rf"(?is)<(?P<tag>(?:[\w.-]+:)?(?:{_SECRET_KEY_NAMES}))\b[^>]*>"
+    r"(?P<value>[\s\S]*?)"
+    r"</(?P=tag)>"
+)
+
+_PROVIDER_TOKEN_PATTERN = re.compile(
+    r"\b(?:"
+    r"sk-proj-[A-Za-z0-9_-]{20,}|"
+    r"sk-ant-[A-Za-z0-9_-]{20,}|"
+    r"sk-[A-Za-z0-9]{20,}|"
+    r"(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|"
+    r"github_pat_[A-Za-z0-9_]{20,}|"
+    r"glpat-[A-Za-z0-9_-]{20,}|"
+    r"hf_[A-Za-z0-9]{20,}|"
+    r"[sp]k_(?:live|test)_[A-Za-z0-9]{16,}|"
+    r"xox[bpa]-[A-Za-z0-9-]{10,}|"
+    r"xapp-[A-Za-z0-9-]{10,}|"
+    r"\d{6,}:[A-Za-z0-9_-]{20,}|"
+    r"SK[0-9A-Fa-f]{32}|"
+    r"SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}|"
+    r"key-[0-9A-Fa-f]{32}|"
+    r"(?:AKIA|ASIA)[A-Z0-9]{16}|"
+    r"AIza[A-Za-z0-9_-]{20,}|"
+    r"dop_v1_[0-9A-Fa-f]{64}|"
+    r"nfp_[A-Za-z0-9_-]{20,}|"
+    r"dckr_pat_[A-Za-z0-9_=.-]{20,}|"
+    r"npm_[A-Za-z0-9]{20,}|"
+    r"pypi-[A-Za-z0-9_-]{20,}|"
+    r"[A-Za-z0-9]{14}\.atlasv1\.[A-Za-z0-9_-]{20,}"
+    r")\b"
+)
+
+_WEBHOOK_URL_PATTERN = re.compile(
+    r"https://(?:"
+    r"hooks\.slack\.com/services/[A-Z0-9]+/[A-Z0-9]+/[A-Za-z0-9]+|"
+    r"(?:discord|discordapp)\.com/api/webhooks/\d+/[A-Za-z0-9_-]+"
+    r")",
+    re.IGNORECASE,
+)
+
+_URL_QUERY_SECRET_PATTERN = re.compile(
+    r"(?i)(?P<prefix>[?&](?:token|api[_-]?key|apikey|key|password|passwd|"
+    r"pwd|secret|access[_-]?token|refresh[_-]?token|auth|signature|sig)="
+    r")(?P<value>[^&#\s]+)"
+)
+
+_COOKIE_SECRET_PATTERN = re.compile(
+    r"(?im)(?P<prefix>(?:\b(?:Cookie|Set-Cookie)\s*:\s*)?(?:^|[;\s])"
+    r"(?:sessionid|session[_-]?id|session|sid|auth[_-]?token|jwt|"
+    r"csrf[_-]?token|csrftoken|remember[_-]?me)\s*=\s*)"
+    r"(?P<value>[^;\s,]+)"
+)
+
+_CLI_SECRET_ARG_PATTERN = re.compile(
+    r"(?im)(?P<prefix>(?:^|\s)--(?:password|passwd|pwd|token|secret|"
+    r"api[-_]?key|apikey)\b(?:=|\s+))"
+    r"(?:"
+    r"(?P<quote>[\"'])(?P<quoted_value>(?:\\.|[^\\\"'\r\n])*)(?P=quote)"
+    r"|(?P<bare_value>[^\s\"']+)"
+    r")"
+)
+
+_CONTAINER_SECRET_PATTERN = re.compile(
+    r"(?im)(?:"
+    r"(?P<docker_prefix>\bdocker\s+login\b[^\r\n]*?(?:--password(?!-stdin)|-p)"
+    r"(?:=|\s+))(?P<docker_value>[^\s\"']+)"
+    r"|(?P<kubectl_literal_prefix>(?:^|\s)--from-literal=[A-Za-z0-9_.-]+=)"
+    r"(?P<kubectl_literal_value>[^\s\"']+)"
+    r"|(?P<kubectl_arg_prefix>\s--docker-password(?:=|\s+))"
+    r"(?P<kubectl_arg_value>[^\s\"']+)"
+    r"|(?P<kube_yaml_prefix>^(?:\s*)(?:tls\.key|ssh-privatekey|"
+    r"\.dockerconfigjson|password|passwd|token|secret|api[_-]?key|"
+    r"client[_-]?secret)\s*:\s*)"
+    r"(?P<kube_yaml_value>[A-Za-z0-9+/=._-]{8,})"
+    r")"
+)
+
+_PHONE_NUMBER_PATTERN = re.compile(
+    r"(?x)"
+    r"(?<![\w.])"
+    r"(?:\+?\d{1,3}[\s.-]?)?"
+    r"(?:\(\d{3}\)|\d{3})"
+    r"[\s.-]\d{3}[\s.-]\d{4}"
+    r"(?:\s*(?:x|ext\.?)\s*\d{2,6})?"
+    r"(?![\w.])"
+)
+
+_MAC_ADDRESS_PATTERN = re.compile(
+    r"\b(?:"
+    r"(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}"
+    r"|[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}\.[0-9A-Fa-f]{4}"
+    r")\b"
+)
+
+_SAML_ASSERTION_PATTERN = re.compile(
+    r"(?is)<(?:[\w.-]+:)?Assertion\b[\s\S]*?</(?:[\w.-]+:)?Assertion>"
+    r"|(?:\bSAML(?:Response|Request)\s*[:=]\s*)"
+    r"(?P<value>[A-Za-z0-9+/=]{40,})"
 )
 
 _JWT_LIKE_PATTERN = re.compile(
@@ -98,10 +246,18 @@ _UNIX_USER_PATH_PATTERN = re.compile(
     r"/(?:home|Users)/(?P<user>[^/\s]+)"
 )
 
+_WSL_USER_PATH_PATTERN = re.compile(
+    r"(?i)/mnt/[a-z]/Users/(?P<user>[^/\s]+)"
+)
+
 _PRIVATE_IP_PATTERN = re.compile(
     r"\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}"
     r"|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}"
     r"|192\.168\.\d{1,3}\.\d{1,3})\b"
+)
+
+_PRIVATE_IPV6_PATTERN = re.compile(
+    r"\b(?=[0-9A-Fa-f:]*:)[0-9A-Fa-f:]{3,39}\b"
 )
 
 
@@ -110,7 +266,26 @@ def _is_valid_private_ip(match: re.Match[str]) -> bool:
         address = ipaddress.ip_address(match.group(0))
     except ValueError:
         return False
-    return address.version == 4 and address.is_private
+    return address.is_private
+
+
+def _is_valid_key_value_secret(match: re.Match[str]) -> bool:
+    value = match.group("quoted_value") or match.group("bare_value") or ""
+    if value == "":
+        return False
+    key = match.group("key").strip("\"'").lower().replace("-", "_")
+    if key == "authorization" and value.lower() in {"basic", "bearer"}:
+        return False
+    return True
+
+
+def _container_secret_span(match: re.Match[str]) -> tuple[int, int]:
+    return _first_group_span(
+        "docker_value",
+        "kubectl_literal_value",
+        "kubectl_arg_value",
+        "kube_yaml_value",
+    )(match)
 
 
 def _private_key_rule() -> Rule:
@@ -172,8 +347,132 @@ def _key_value_secret_rule(redaction_label: str) -> Rule:
         pattern=_KEY_VALUE_SECRET_PATTERN,
         replacement=redaction_label,
         specificity=60,
+        redact_span=_first_group_span("quoted_value", "bare_value"),
+        is_valid=_is_valid_key_value_secret,
+    )
+
+
+def _provider_token_rule(redaction_label: str) -> Rule:
+    return Rule(
+        rule_id="SC009",
+        name="Known provider API token",
+        category="token",
+        severity="high",
+        pattern=_PROVIDER_TOKEN_PATTERN,
+        replacement=redaction_label,
+        specificity=85,
+    )
+
+
+def _webhook_url_rule() -> Rule:
+    return Rule(
+        rule_id="SC010",
+        name="Webhook URL",
+        category="token",
+        severity="critical",
+        pattern=_WEBHOOK_URL_PATTERN,
+        replacement="[WEBHOOK REDACTED]",
+        specificity=95,
+    )
+
+
+def _url_query_secret_rule(redaction_label: str) -> Rule:
+    return Rule(
+        rule_id="SC011",
+        name="URL query secret",
+        category="credential",
+        severity="high",
+        pattern=_URL_QUERY_SECRET_PATTERN,
+        replacement=redaction_label,
+        specificity=75,
         redact_span=_group_span("value"),
     )
+
+
+def _cookie_secret_rule(redaction_label: str) -> Rule:
+    return Rule(
+        rule_id="SC012",
+        name="Cookie secret",
+        category="token",
+        severity="high",
+        pattern=_COOKIE_SECRET_PATTERN,
+        replacement=redaction_label,
+        specificity=78,
+        redact_span=_group_span("value"),
+    )
+
+
+def _cli_secret_arg_rule(redaction_label: str) -> Rule:
+    return Rule(
+        rule_id="SC013",
+        name="CLI secret argument",
+        category="credential",
+        severity="high",
+        pattern=_CLI_SECRET_ARG_PATTERN,
+        replacement=redaction_label,
+        specificity=65,
+        redact_span=_first_group_span("quoted_value", "bare_value"),
+    )
+
+
+def _xml_secret_element_rule(redaction_label: str) -> Rule:
+    return Rule(
+        rule_id="SC014",
+        name="XML secret element",
+        category="credential",
+        severity="high",
+        pattern=_XML_SECRET_ELEMENT_PATTERN,
+        replacement=redaction_label,
+        specificity=68,
+        redact_span=_group_span("value"),
+    )
+
+
+def _saml_assertion_rule() -> Rule:
+    return Rule(
+        rule_id="SC015",
+        name="SAML assertion",
+        category="token",
+        severity="critical",
+        pattern=_SAML_ASSERTION_PATTERN,
+        replacement="[SAML REDACTED]",
+        specificity=98,
+        redact_span=_value_or_full_span,
+    )
+
+
+def _container_secret_rule(redaction_label: str) -> Rule:
+    return Rule(
+        rule_id="SC016",
+        name="Docker or Kubernetes secret",
+        category="credential",
+        severity="high",
+        pattern=_CONTAINER_SECRET_PATTERN,
+        replacement=redaction_label,
+        specificity=72,
+        redact_span=_container_secret_span,
+    )
+
+
+_PHONE_NUMBER = Rule(
+    rule_id="SC017",
+    name="Phone number",
+    category="pii_phone",
+    severity="medium",
+    pattern=_PHONE_NUMBER_PATTERN,
+    replacement="[PHONE REDACTED]",
+    specificity=35,
+)
+
+_MAC_ADDRESS = Rule(
+    rule_id="SC018",
+    name="MAC address",
+    category="pii_hardware",
+    severity="low",
+    pattern=_MAC_ADDRESS_PATTERN,
+    replacement="[MAC REDACTED]",
+    specificity=32,
+)
 
 
 _EMAIL = Rule(
@@ -208,6 +507,17 @@ _UNIX_USER_PATH = Rule(
     redact_span=_group_span("user"),
 )
 
+_WSL_USER_PATH = Rule(
+    rule_id="SC006",
+    name="WSL local user path",
+    category="pii_path",
+    severity="medium",
+    pattern=_WSL_USER_PATH_PATTERN,
+    replacement="[USER]",
+    specificity=40,
+    redact_span=_group_span("user"),
+)
+
 _PRIVATE_IP = Rule(
     rule_id="SC007",
     name="Private IP address",
@@ -219,28 +529,142 @@ _PRIVATE_IP = Rule(
     is_valid=_is_valid_private_ip,
 )
 
+_PRIVATE_IPV6 = Rule(
+    rule_id="SC007",
+    name="Private IPv6 address",
+    category="internal_network",
+    severity="medium",
+    pattern=_PRIVATE_IPV6_PATTERN,
+    replacement="[PRIVATE-IP]",
+    specificity=30,
+    is_valid=_is_valid_private_ip,
+)
+
+
+def _custom_regex_rule(
+    *,
+    rule_id: str,
+    name: str,
+    pattern: str,
+    replacement: str,
+    flags: int = 0,
+) -> Rule:
+    compiled = re.compile(pattern, flags)
+    return Rule(
+        rule_id=rule_id,
+        name=name,
+        category="custom",
+        severity="high",
+        pattern=compiled,
+        replacement=replacement,
+        specificity=55,
+        redact_span=_value_or_full_span,
+    )
+
+
+def add_custom_regex(
+    rules: list[Rule],
+    pattern: str,
+    *,
+    name: str = "Custom regex",
+    replacement: str = DEFAULT_REDACTION_LABEL,
+    flags: int = 0,
+    rule_id: str | None = None,
+) -> list[Rule]:
+    """Return *rules* plus a user-defined regex redaction rule.
+
+    If the regex defines a named group called ``value``, ShareClean redacts only
+    that group. Otherwise it redacts the whole match.
+    """
+    next_index = 1 + sum(rule.rule_id.startswith("CUSTOM") for rule in rules)
+    custom_rule_id = rule_id or f"CUSTOM{next_index:03d}"
+    return [
+        *rules,
+        _custom_regex_rule(
+            rule_id=custom_rule_id,
+            name=name,
+            pattern=pattern,
+            replacement=replacement,
+            flags=flags,
+        ),
+    ]
+
+
+def custom_regex_rules(
+    custom_patterns: list[dict[str, str]] | None,
+    *,
+    redaction_label: str = DEFAULT_REDACTION_LABEL,
+) -> list[Rule]:
+    """Build custom regex rules from validated config dictionaries."""
+    rules: list[Rule] = []
+    for index, custom in enumerate(custom_patterns or [], 1):
+        replacement = custom.get("replacement") or redaction_label
+        rules = add_custom_regex(
+            rules,
+            custom["pattern"],
+            name=custom.get("name") or f"Custom regex {index}",
+            replacement=replacement,
+            flags=_custom_flags(custom.get("flags", "")),
+            rule_id=f"CUSTOM{index:03d}",
+        )
+    return rules
+
+
+def _custom_flags(value: str) -> int:
+    flags = 0
+    for item in value.split(","):
+        normalized = item.strip().lower()
+        if not normalized:
+            continue
+        if normalized in {"i", "ignorecase", "ignore_case"}:
+            flags |= re.IGNORECASE
+        elif normalized in {"m", "multiline"}:
+            flags |= re.MULTILINE
+        elif normalized in {"s", "dotall"}:
+            flags |= re.DOTALL
+    return flags
+
 
 def get_rules(
     *,
     redact_email: bool = True,
     redact_private_ip: bool = False,
+    redact_phone: bool = False,
+    redact_mac_address: bool = False,
     redaction_label: str = DEFAULT_REDACTION_LABEL,
+    custom_patterns: list[dict[str, str]] | None = None,
 ) -> list[Rule]:
     """Return the ordered list of active detector rules."""
     rules: list[Rule] = [
         _private_key_rule(),
+        _saml_assertion_rule(),
         _connection_string_rule(redaction_label),
+        _webhook_url_rule(),
+        _provider_token_rule(redaction_label),
         _bearer_token_rule(redaction_label),
+        _cookie_secret_rule(redaction_label),
+        _url_query_secret_rule(redaction_label),
+        _container_secret_rule(redaction_label),
         _jwt_like_rule(),
+        _xml_secret_element_rule(redaction_label),
+        _cli_secret_arg_rule(redaction_label),
         _key_value_secret_rule(redaction_label),
     ]
 
     if redact_email:
         rules.append(_EMAIL)
 
-    rules.extend([_WINDOWS_USER_PATH, _UNIX_USER_PATH])
+    if redact_phone:
+        rules.append(_PHONE_NUMBER)
+
+    rules.extend([_WINDOWS_USER_PATH, _UNIX_USER_PATH, _WSL_USER_PATH])
 
     if redact_private_ip:
-        rules.append(_PRIVATE_IP)
+        rules.extend([_PRIVATE_IP, _PRIVATE_IPV6])
+
+    if redact_mac_address:
+        rules.append(_MAC_ADDRESS)
+
+    rules.extend(custom_regex_rules(custom_patterns, redaction_label=redaction_label))
 
     return rules

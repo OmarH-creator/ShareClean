@@ -4,7 +4,7 @@ ShareClean is intentionally small: local-first, standard-library-only, and focus
 
 ## Near Term
 
-- Add more targeted detectors for common cloud and SaaS token shapes while keeping examples fake.
+- Continue expanding targeted detectors for common cloud and SaaS token shapes while keeping examples fake.
 - Add optional allowlist support for values users intentionally want to preserve.
 - Add optional SARIF output for code-scanning style integrations.
 - Add repository-relative source paths as an explicit opt-in report mode for CI.

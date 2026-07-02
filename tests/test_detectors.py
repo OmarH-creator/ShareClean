@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from shareclean.detectors import get_rules
+from shareclean.detectors import add_custom_regex, get_rules
 from shareclean.redactor import sanitize
 
 
@@ -17,7 +17,11 @@ def _sanitize_with_rule(rule_id: str, text: str, **kwargs: object) -> str:
 
 class TestStableRuleMetadata(unittest.TestCase):
     def test_all_shipped_rules_have_stable_ids_categories_and_severity(self) -> None:
-        rules = get_rules(redact_private_ip=True)
+        rules = get_rules(
+            redact_private_ip=True,
+            redact_phone=True,
+            redact_mac_address=True,
+        )
         metadata = {(rule.rule_id, rule.category, rule.severity) for rule in rules}
         self.assertIn(("SC001", "credential", "high"), metadata)
         self.assertIn(("SC002", "token", "high"), metadata)
@@ -27,6 +31,16 @@ class TestStableRuleMetadata(unittest.TestCase):
         self.assertIn(("SC006", "pii_path", "medium"), metadata)
         self.assertIn(("SC007", "internal_network", "medium"), metadata)
         self.assertIn(("SC008", "private_key", "critical"), metadata)
+        self.assertIn(("SC009", "token", "high"), metadata)
+        self.assertIn(("SC010", "token", "critical"), metadata)
+        self.assertIn(("SC011", "credential", "high"), metadata)
+        self.assertIn(("SC012", "token", "high"), metadata)
+        self.assertIn(("SC013", "credential", "high"), metadata)
+        self.assertIn(("SC014", "credential", "high"), metadata)
+        self.assertIn(("SC015", "token", "critical"), metadata)
+        self.assertIn(("SC016", "credential", "high"), metadata)
+        self.assertIn(("SC017", "pii_phone", "medium"), metadata)
+        self.assertIn(("SC018", "pii_hardware", "low"), metadata)
 
     def test_email_rule_can_be_disabled(self) -> None:
         ids = [rule.rule_id for rule in get_rules(redact_email=False)]
@@ -37,6 +51,17 @@ class TestStableRuleMetadata(unittest.TestCase):
         self.assertIn(
             "SC007",
             [rule.rule_id for rule in get_rules(redact_private_ip=True)],
+        )
+
+    def test_phone_rule_is_opt_in(self) -> None:
+        self.assertNotIn("SC017", [rule.rule_id for rule in get_rules()])
+        self.assertIn("SC017", [rule.rule_id for rule in get_rules(redact_phone=True)])
+
+    def test_mac_address_rule_is_opt_in(self) -> None:
+        self.assertNotIn("SC018", [rule.rule_id for rule in get_rules()])
+        self.assertIn(
+            "SC018",
+            [rule.rule_id for rule in get_rules(redact_mac_address=True)],
         )
 
 
@@ -57,6 +82,24 @@ class TestDetectorRedaction(unittest.TestCase):
             "api_key=[HIDDEN]",
         )
 
+    def test_json_key_value_preserves_quotes(self) -> None:
+        self.assertEqual(
+            _sanitize_with_rule("SC001", '{"password":"fake-json-password"}'),
+            '{"password":"[REDACTED]"}',
+        )
+
+    def test_toml_key_value_preserves_quotes(self) -> None:
+        self.assertEqual(
+            _sanitize_with_rule("SC001", 'client_secret="fake-toml-secret"'),
+            'client_secret="[REDACTED]"',
+        )
+
+    def test_yaml_key_value_redacts_bare_value(self) -> None:
+        self.assertEqual(
+            _sanitize_with_rule("SC001", "refresh_token: fake-yaml-token"),
+            "refresh_token: [REDACTED]",
+        )
+
     def test_bearer_token_preserves_prefix(self) -> None:
         self.assertEqual(
             _sanitize_with_rule("SC002", "Authorization: Bearer fake-token"),
@@ -72,6 +115,20 @@ class TestDetectorRedaction(unittest.TestCase):
         self.assertEqual(
             _sanitize_with_rule("SC004", text),
             "postgresql://admin:[REDACTED]@db.example.com:5432/mydb",
+        )
+
+    def test_smtp_connection_string_password_redacted(self) -> None:
+        text = "smtp://mailer:fake-smtp-pass@smtp.example.com:587"
+        self.assertEqual(
+            _sanitize_with_rule("SC004", text),
+            "smtp://mailer:[REDACTED]@smtp.example.com:587",
+        )
+
+    def test_jdbc_connection_string_password_redacted(self) -> None:
+        text = "jdbc:mysql://admin:fake-jdbc-pass@db.example.com/app"
+        self.assertEqual(
+            _sanitize_with_rule("SC004", text),
+            "jdbc:mysql://admin:[REDACTED]@db.example.com/app",
         )
 
     def test_email_redacted(self) -> None:
@@ -93,6 +150,12 @@ class TestDetectorRedaction(unittest.TestCase):
             "/home/[USER]/project",
         )
 
+    def test_wsl_user_path_redacts_username(self) -> None:
+        self.assertEqual(
+            _sanitize_with_rule("SC006", "/mnt/c/Users/FakeUser/project"),
+            "/mnt/c/Users/[USER]/project",
+        )
+
     def test_private_ip_redacted_when_enabled(self) -> None:
         self.assertEqual(
             _sanitize_with_rule(
@@ -111,6 +174,16 @@ class TestDetectorRedaction(unittest.TestCase):
                 redact_private_ip=True,
             ),
             "192.168.999.999",
+        )
+
+    def test_private_ipv6_redacted_when_enabled(self) -> None:
+        self.assertEqual(
+            _sanitize_with_rule(
+                "SC007",
+                "fd00::1234",
+                redact_private_ip=True,
+            ),
+            "[PRIVATE-IP]",
         )
 
     def test_private_key_block_redacted(self) -> None:
@@ -141,6 +214,118 @@ class TestDetectorRedaction(unittest.TestCase):
             _sanitize_with_rule("SC004", "https://example.com/docs"),
             "https://example.com/docs",
         )
+
+    def test_provider_token_redacted(self) -> None:
+        token = "sk-proj-fakeOpenAIProjectToken000000000000"
+        self.assertEqual(_sanitize_with_rule("SC009", token), "[REDACTED]")
+
+    def test_github_provider_token_redacted(self) -> None:
+        token = "ghp_fakeGitHubToken000000000000000000"
+        self.assertEqual(_sanitize_with_rule("SC009", token), "[REDACTED]")
+
+    def test_webhook_url_redacted(self) -> None:
+        url = "https://hooks.slack.com/services/T00000000/B00000000/fakeWebhookSecret"
+        self.assertEqual(_sanitize_with_rule("SC010", url), "[WEBHOOK REDACTED]")
+
+    def test_url_query_secret_redacts_only_value(self) -> None:
+        url = "https://example.com/callback?token=fake-url-token&safe=1"
+        self.assertEqual(
+            _sanitize_with_rule("SC011", url),
+            "https://example.com/callback?token=[REDACTED]&safe=1",
+        )
+
+    def test_cookie_secret_redacts_only_sensitive_cookie_value(self) -> None:
+        header = "Cookie: sessionid=fake-session; theme=light; auth_token=fake-auth"
+        self.assertEqual(
+            _sanitize_with_rule("SC012", header),
+            "Cookie: sessionid=[REDACTED]; theme=light; auth_token=[REDACTED]",
+        )
+
+    def test_cli_secret_argument_redacts_only_value(self) -> None:
+        self.assertEqual(
+            _sanitize_with_rule("SC013", "--password fake-cli-password --verbose"),
+            "--password [REDACTED] --verbose",
+        )
+
+    def test_common_ids_and_hashes_are_not_redacted(self) -> None:
+        text = "\n".join(
+            [
+                "sha1 da39a3ee5e6b4b0d3255bfef95601890afd80709",
+                "sha256 e3b0c44298fc1c149afbf4c8996fb924",
+                "uuid 123e4567-e89b-12d3-a456-426614174000",
+                "commit abcdef1234567890abcdef1234567890abcdef12",
+                "host docs.example.com",
+                "url https://example.com/public/docs",
+            ]
+        )
+        result = sanitize(text, get_rules(redact_private_ip=True))
+        self.assertEqual(result.cleaned_text, text)
+        self.assertEqual(result.findings, [])
+
+    def test_xml_secret_element_preserves_tags(self) -> None:
+        self.assertEqual(
+            _sanitize_with_rule("SC014", "<password>fake-xml-password</password>"),
+            "<password>[REDACTED]</password>",
+        )
+
+    def test_saml_assertion_block_redacted(self) -> None:
+        text = "<saml:Assertion>fake-saml-assertion-payload</saml:Assertion>"
+        self.assertEqual(_sanitize_with_rule("SC015", text), "[SAML REDACTED]")
+
+    def test_saml_response_value_preserves_key(self) -> None:
+        value = "ZmFrZS1zYW1sLXJlc3BvbnNlLXZhbHVlLWZvci10ZXN0aW5nLW9ubHk="
+        self.assertEqual(
+            _sanitize_with_rule("SC015", f"SAMLResponse={value}"),
+            "SAMLResponse=[SAML REDACTED]",
+        )
+
+    def test_docker_login_password_redacted(self) -> None:
+        text = "docker login registry.example.test -u fakeuser -p fake-docker-pass"
+        self.assertEqual(
+            _sanitize_with_rule("SC016", text),
+            "docker login registry.example.test -u fakeuser -p [REDACTED]",
+        )
+
+    def test_kubectl_literal_secret_redacted(self) -> None:
+        text = "kubectl create secret generic demo --from-literal=password=fake-kube-pass"
+        self.assertEqual(
+            _sanitize_with_rule("SC016", text),
+            "kubectl create secret generic demo --from-literal=password=[REDACTED]",
+        )
+
+    def test_phone_number_redacted_when_enabled(self) -> None:
+        self.assertEqual(
+            _sanitize_with_rule(
+                "SC017",
+                "Call +1 555-010-1234 ext 99",
+                redact_phone=True,
+            ),
+            "Call [PHONE REDACTED]",
+        )
+
+    def test_mac_address_redacted_when_enabled(self) -> None:
+        self.assertEqual(
+            _sanitize_with_rule(
+                "SC018",
+                "mac=00:11:22:33:44:55",
+                redact_mac_address=True,
+            ),
+            "mac=[MAC REDACTED]",
+        )
+
+
+class TestCustomRegexRules(unittest.TestCase):
+    def test_add_custom_regex_redacts_whole_match(self) -> None:
+        rules = add_custom_regex([], r"EMP-\d{6}", name="Employee ID")
+        result = sanitize("assignee EMP-123456", rules)
+        self.assertEqual(result.cleaned_text, "assignee [REDACTED]")
+        self.assertEqual(result.findings[0].rule_id, "CUSTOM001")
+        self.assertEqual(result.findings[0].category, "custom")
+
+    def test_add_custom_regex_redacts_named_value_group(self) -> None:
+        rules = add_custom_regex([], r"(tenant=)(?P<value>[a-z0-9-]+)")
+        result = sanitize("tenant=fake-tenant-123", rules)
+        self.assertEqual(result.cleaned_text, "tenant=[REDACTED]")
 
 
 if __name__ == "__main__":

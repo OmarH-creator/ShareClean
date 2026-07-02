@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 
 from shareclean import __version__
@@ -30,6 +31,16 @@ def _redaction_label(value: str) -> str:
     if "\n" in value or "\r" in value:
         raise argparse.ArgumentTypeError("must stay on one line")
     return value
+
+
+def _custom_pattern(value: str) -> dict[str, str]:
+    if value == "":
+        raise argparse.ArgumentTypeError("must not be empty")
+    try:
+        re.compile(value)
+    except re.error as exc:
+        raise argparse.ArgumentTypeError(f"invalid regex: {exc}") from exc
+    return {"pattern": value}
 
 
 def _add_config_options(parser: argparse.ArgumentParser) -> None:
@@ -68,14 +79,42 @@ def _add_config_options(parser: argparse.ArgumentParser) -> None:
         dest="redact_private_ip",
         action="store_true",
         default=None,
-        help="Enable detection and redaction of RFC 1918 private IP addresses.",
+        help="Enable detection and redaction of private IPv4 and IPv6 addresses.",
     )
     parser.add_argument(
         "--no-redact-private-ip",
         dest="redact_private_ip",
         action="store_false",
         default=None,
-        help="Disable detection and redaction of RFC 1918 private IP addresses.",
+        help="Disable detection and redaction of private IPv4 and IPv6 addresses.",
+    )
+    parser.add_argument(
+        "--redact-phone",
+        dest="redact_phone",
+        action="store_true",
+        default=None,
+        help="Enable high-confidence phone number redaction.",
+    )
+    parser.add_argument(
+        "--no-redact-phone",
+        dest="redact_phone",
+        action="store_false",
+        default=None,
+        help="Disable phone number redaction.",
+    )
+    parser.add_argument(
+        "--redact-mac-address",
+        dest="redact_mac_address",
+        action="store_true",
+        default=None,
+        help="Enable MAC address redaction.",
+    )
+    parser.add_argument(
+        "--no-redact-mac-address",
+        dest="redact_mac_address",
+        action="store_false",
+        default=None,
+        help="Disable MAC address redaction.",
     )
     parser.add_argument(
         "--redaction-label",
@@ -106,6 +145,17 @@ def _add_config_options(parser: argparse.ArgumentParser) -> None:
         help=(
             "In --check mode, exclude matching findings from the exit decision "
             "without disabling detection or redaction."
+        ),
+    )
+    parser.add_argument(
+        "--custom-pattern",
+        action="append",
+        default=None,
+        type=_custom_pattern,
+        metavar="REGEX",
+        help=(
+            "Add a custom regex redaction pattern. If REGEX contains a named "
+            "group called 'value', only that group is redacted."
         ),
     )
 
@@ -182,9 +232,12 @@ def _cli_config_values(args: argparse.Namespace) -> dict[str, object]:
     return {
         "redact_email": args.redact_email,
         "redact_private_ip": args.redact_private_ip,
+        "redact_phone": args.redact_phone,
+        "redact_mac_address": args.redact_mac_address,
         "redaction_label": args.redaction_label,
         "fail_on": args.fail_on,
         "ignore_for_check": args.ignore_for_check,
+        "custom_patterns": args.custom_pattern,
     }
 
 
@@ -268,7 +321,10 @@ def main(argv: list[str] | None = None) -> int:
         rules = get_rules(
             redact_email=config.redact_email,
             redact_private_ip=config.redact_private_ip,
+            redact_phone=config.redact_phone,
+            redact_mac_address=config.redact_mac_address,
             redaction_label=config.redaction_label,
+            custom_patterns=config.custom_patterns,
         )
         result = sanitize(text, rules)
 

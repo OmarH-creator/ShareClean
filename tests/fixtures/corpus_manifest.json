@@ -36,7 +36,52 @@
   {
     "path": "saas/tokens.txt",
     "by_category": {
-      "credential": 2
+      "credential": 1,
+      "token": 1
+    }
+  },
+  {
+    "path": "saas/provider_tokens.txt",
+    "by_category": {
+      "token": 10
+    }
+  },
+  {
+    "path": "generic/structured_secrets.txt",
+    "by_category": {
+      "credential": 4
+    }
+  },
+  {
+    "path": "generic/xml_ini.txt",
+    "by_category": {
+      "credential": 3
+    }
+  },
+  {
+    "path": "generic/url_cookie_cli.txt",
+    "by_category": {
+      "connection_string": 1,
+      "credential": 2,
+      "token": 4
+    }
+  },
+  {
+    "path": "auth/saml.txt",
+    "by_category": {
+      "token": 2
+    }
+  },
+  {
+    "path": "cloud/provider_configs.txt",
+    "by_category": {
+      "credential": 7
+    }
+  },
+  {
+    "path": "containers/secrets.txt",
+    "by_category": {
+      "credential": 5
     }
   },
   {

@@ -1,0 +1,10 @@
+fake OpenAI token: sk-proj-fakeOpenAIProjectToken000000000000
+fake Anthropic token: sk-ant-fakeAnthropicToken000000000000
+fake GitLab token: glpat-fakeGitLabToken000000000000
+fake Hugging Face token: hf_fakeHuggingFaceToken0000000000
+fake Stripe token: sk_test_fakeStripeSecret000000
+fake Slack token: xoxb-fakeSlackToken-0000000000
+fake Telegram token: 123456:fakeTelegramBotToken000000000
+fake SendGrid token: SG.fakeSendGridToken000.fakeSendGridSecret000
+fake npm token: npm_fakeNpmToken000000000000000000
+fake PyPI token: pypi-fakePyPIToken000000000000000000

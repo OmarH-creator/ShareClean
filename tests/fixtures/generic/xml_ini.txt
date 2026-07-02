@@ -1,0 +1,3 @@
+<password>fake-xml-password</password>
+<settings token="fake-xml-token" />
+password=fake-ini-password

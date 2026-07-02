@@ -1,0 +1,6 @@
+DefaultEndpointsProtocol=https;AccountName=fakeaccount;AccountKey=fake-azure-storage-key;EndpointSuffix=core.windows.net
+SharedAccessSignature=sv=fake-version&sig=fake-azure-sas-signature
+{"private_key":"fake-google-service-account-key","client_secret":"fake-google-oauth-secret"}
+CLOUDFLARE_API_TOKEN=fake-cloudflare-token
+VERCEL_TOKEN=fake-vercel-token
+NETLIFY_TOKEN=fake-netlify-token
