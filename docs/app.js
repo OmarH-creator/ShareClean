@@ -18,6 +18,8 @@ redis://cache:fake-redis-password@localhost:6379/0`,
 PASSWORD=fake-password-for-demo
 OPENAI_API_KEY=sk-proj-fakeOpenAIProjectToken000000000000=
 REFRESH_TOKEN=fake-refresh-token-value
+TWILIO_AUTH_TOKEN=abcdef123456789abcdef123456789ab
+REDIS_PASSWORD=redispass
 MYSQL_URL=mysql://root:fake-mysql-password@127.0.0.1:3306/app
 CONTACT_EMAIL=security@example.dev
 PRIVATE_HOST=10.0.4.8`,
@@ -76,7 +78,26 @@ const rules = [
     id: "SC001",
     category: "credential",
     pattern: /(^|[^\w-])(["']?(?:_?auth[_-]?token|password|passwd|pwd|db[_-]?password|database[_-]?password|api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?id|sessionid|csrf[_-]?token|csrftoken|cookie|set[_-]?cookie|jwt|jwt[_-]?secret|private[_-]?key|secret|client[_-]?secret|openai[_-]?api[_-]?key|anthropic[_-]?api[_-]?key|github[_-]?token|gitlab[_-]?token|huggingface[_-]?token|hf[_-]?token|stripe[_-]?(?:secret|publishable)?[_-]?key|slack[_-]?token|discord[_-]?token|telegram[_-]?token|twilio[_-]?(?:api[_-]?)?key|sendgrid[_-]?api[_-]?key|mailgun[_-]?api[_-]?key|aws[_-]?(?:access[_-]?key[_-]?id|secret[_-]?access[_-]?key|session[_-]?token)|azure[_-]?(?:storage[_-]?key|sas[_-]?token)|google[_-]?(?:api[_-]?key|application[_-]?credentials|client[_-]?secret)|firebase[_-]?api[_-]?key|cloudflare[_-]?api[_-]?token|digitalocean[_-]?token|vercel[_-]?token|netlify[_-]?token|docker(?:hub)?[_-]?token|npm[_-]?token|pypi[_-]?token|terraform(?:[_-]?cloud)?[_-]?token|database[_-]?url|redis[_-]?url|mongo(?:db)?[_-]?(?:uri|url)|smtp[_-]?(?:password|url))["']?\s*[:=]\s*)(["']?)([^\s,;#}\]"']+)(\3)/gim,
+    isValid: (_match, captures) => !isRedactionPlaceholderValue(captures[3]),
     replacement: (_match, captures) => `${captures[0]}${captures[1]}${captures[2]}${genericLabel()}${captures[4]}`,
+  },
+  {
+    id: "SC019",
+    category: "credential",
+    pattern: /(^|[^\w.-])((["']?)([A-Za-z_][A-Za-z0-9_.-]*)\3\s*[:=]\s*)(?:"((?:\\.|[^\\"])*)"|'((?:\\.|[^\\'])*)'|([^\s,;#}\]]+))/gim,
+    isValid: (_match, captures) => {
+      const value = captures[4] ?? captures[5] ?? captures[6] ?? "";
+      return isGenericSensitiveKey(captures[3]) && !isRedactionPlaceholderValue(value);
+    },
+    replacement: (_match, captures) => {
+      if (captures[4] !== undefined) {
+        return `${captures[0]}${captures[1]}"${genericLabel()}"`;
+      }
+      if (captures[5] !== undefined) {
+        return `${captures[0]}${captures[1]}'${genericLabel()}'`;
+      }
+      return `${captures[0]}${captures[1]}${genericLabel()}`;
+    },
   },
   {
     id: "SC005",
@@ -141,6 +162,63 @@ function genericLabel() {
   return redactionLabel.value || "[REDACTED]";
 }
 
+function isRedactionPlaceholderValue(value) {
+  if (!value) {
+    return false;
+  }
+  const label = genericLabel();
+  return value === label || (label.startsWith("[") && value.startsWith("["));
+}
+
+const genericSecretSingleSegments = new Set([
+  "password",
+  "passwd",
+  "pwd",
+  "secret",
+  "token",
+  "apikey",
+]);
+
+const genericSecretSequences = [
+  ["auth", "token"],
+  ["access", "token"],
+  ["refresh", "token"],
+  ["api", "key"],
+  ["client", "secret"],
+  ["jwt", "secret"],
+  ["private", "key"],
+];
+
+function keySegments(key) {
+  return key
+    .replace(/^["']|["']$/g, "")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+function containsSequence(segments, sequence) {
+  if (sequence.length > segments.length) {
+    return false;
+  }
+  for (let index = 0; index <= segments.length - sequence.length; index += 1) {
+    if (sequence.every((segment, offset) => segments[index + offset] === segment)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isGenericSensitiveKey(key) {
+  const segments = keySegments(key);
+  return (
+    segments.some((segment) => genericSecretSingleSegments.has(segment)) ||
+    genericSecretSequences.some((sequence) => containsSequence(segments, sequence))
+  );
+}
+
 function lineNumberForOffset(text, offset) {
   let line = 1;
   for (let index = 0; index < offset; index += 1) {
@@ -180,6 +258,9 @@ function sanitize(text) {
       const offset = args[args.length - (hasGroups ? 3 : 2)];
       const originalText = args[args.length - (hasGroups ? 2 : 1)];
       const captures = args.slice(1, args.length - (hasGroups ? 3 : 2));
+      if (rule.isValid && !rule.isValid(args[0], captures)) {
+        return args[0];
+      }
       const replacement = replacementFor(rule, args[0], captures);
 
       findings.push({

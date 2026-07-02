@@ -6,6 +6,12 @@ This project follows a simple release format inspired by Keep a Changelog and us
 
 ## Unreleased
 
+## 0.3.2 - 2026-07-03
+
+### Fixed
+
+- Added a generic sensitive key-value fallback for contextual secret keys such as `TWILIO_AUTH_TOKEN` and `REDIS_PASSWORD`.
+
 ## 0.3.1 - 2026-07-02
 
 ### Fixed

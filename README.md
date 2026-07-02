@@ -152,10 +152,11 @@ shareclean config show
 | `SC016` | Docker or Kubernetes secret | `credential` | `high` |
 | `SC017` | Phone number | `pii_phone` | `medium` |
 | `SC018` | MAC address | `pii_hardware` | `low` |
+| `SC019` | Generic sensitive key-value | `credential` | `high` |
 
 Private IP detection is off by default; enable it with `--redact-private-ip`, `--private-ip`, or config. When enabled, it covers private IPv4 and IPv6 addresses.
 
-Provider-aware token detection covers high-confidence shapes such as OpenAI, Anthropic, GitHub, GitLab, Hugging Face, Stripe, Slack, Telegram, SendGrid, AWS access keys, Google API keys, npm, PyPI, Docker Hub, Netlify, DigitalOcean, and Terraform Cloud tokens. Structured key-value detection preserves JSON, YAML, TOML, INI, and environment-file formatting where possible.
+Provider-aware token detection covers high-confidence shapes such as OpenAI, Anthropic, GitHub, GitLab, Hugging Face, Stripe, Slack, Telegram, SendGrid, AWS access keys, Google API keys, npm, PyPI, Docker Hub, Netlify, DigitalOcean, and Terraform Cloud tokens. Structured key-value detection preserves JSON, YAML, TOML, INI, and environment-file formatting where possible. A generic sensitive-key fallback redacts assigned values when keys contain secret-bearing segments such as `password`, `token`, `api_key`, or `client_secret`.
 
 Phone and MAC address detection are off by default to avoid noisy matches; enable them with `--redact-phone`, `--phone`, `--redact-mac-address`, or config.
 

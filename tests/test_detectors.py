@@ -41,6 +41,7 @@ class TestStableRuleMetadata(unittest.TestCase):
         self.assertIn(("SC016", "credential", "high"), metadata)
         self.assertIn(("SC017", "pii_phone", "medium"), metadata)
         self.assertIn(("SC018", "pii_hardware", "low"), metadata)
+        self.assertIn(("SC019", "credential", "high"), metadata)
 
     def test_email_rule_can_be_disabled(self) -> None:
         ids = [rule.rule_id for rule in get_rules(redact_email=False)]
@@ -105,6 +106,40 @@ class TestDetectorRedaction(unittest.TestCase):
         self.assertEqual(result.cleaned_text, '{"cookie": "[REDACTED]"}')
         self.assertEqual(len(result.findings), 1)
         self.assertEqual(result.findings[0].rule_id, "SC001")
+
+    def test_generic_sensitive_key_fallback_redacts_env_values(self) -> None:
+        text = "\n".join(
+            [
+                "TWILIO_AUTH_TOKEN=abcdef123456789abcdef123456789ab",
+                "REDIS_PASSWORD=redispass",
+            ]
+        )
+        result = sanitize(text, get_rules())
+        self.assertEqual(
+            result.cleaned_text,
+            "\n".join(
+                [
+                    "TWILIO_AUTH_TOKEN=[REDACTED]",
+                    "REDIS_PASSWORD=[REDACTED]",
+                ]
+            ),
+        )
+        self.assertEqual(
+            [finding.rule_id for finding in result.findings],
+            ["SC019", "SC019"],
+        )
+
+    def test_generic_sensitive_key_fallback_redacts_common_formats(self) -> None:
+        cases = {
+            "redis.password = redispass": "redis.password = [REDACTED]",
+            '"redisPassword": "redispass"': '"redisPassword": "[REDACTED]"',
+            '"authToken": "abcdef"': '"authToken": "[REDACTED]"',
+            "redis_password: redispass": "redis_password: [REDACTED]",
+            'redis_password="redispass"': 'redis_password="[REDACTED]"',
+        }
+        for original, expected in cases.items():
+            with self.subTest(original=original):
+                self.assertEqual(_sanitize_with_rule("SC019", original), expected)
 
     def test_yaml_key_value_redacts_bare_value(self) -> None:
         self.assertEqual(
@@ -248,6 +283,13 @@ class TestDetectorRedaction(unittest.TestCase):
         text = "OPENAI_API_KEY=sk-proj-fakeOpenAIProjectToken000000000000="
         self.assertEqual(_sanitize_with_rule("SC009", text), "OPENAI_API_KEY=[REDACTED]")
 
+    def test_provider_specific_rule_wins_over_generic_key_fallback(self) -> None:
+        text = "OPENAI_API_KEY=sk-proj-fakeOpenAIProjectToken000000000000="
+        result = sanitize(text, get_rules())
+        self.assertEqual(result.cleaned_text, "OPENAI_API_KEY=[REDACTED]")
+        self.assertEqual(len(result.findings), 1)
+        self.assertEqual(result.findings[0].rule_id, "SC009")
+
     def test_github_provider_token_redacted(self) -> None:
         token = "ghp_fakeGitHubToken000000000000000000"
         self.assertEqual(_sanitize_with_rule("SC009", token), "[REDACTED]")
@@ -283,6 +325,13 @@ class TestDetectorRedaction(unittest.TestCase):
                 "sha256 e3b0c44298fc1c149afbf4c8996fb924",
                 "uuid 123e4567-e89b-12d3-a456-426614174000",
                 "commit abcdef1234567890abcdef1234567890abcdef12",
+                "trace_id=abc123def456",
+                "request_id: req-1234567890",
+                "build_id=build-20260702-abc123",
+                "commit=abcdef1234567890abcdef1234567890abcdef12",
+                "image=registry.example.com/team/app:1.2.3",
+                "digest=sha256:e3b0c44298fc1c149afbf4c8996fb924",
+                "pod_name=shareclean-api-7f6dc8bbbd-mz9x2",
                 "host docs.example.com",
                 "url https://example.com/public/docs",
             ]

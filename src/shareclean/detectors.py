@@ -132,6 +132,16 @@ _KEY_VALUE_SECRET_PATTERN = re.compile(
     r")"
 )
 
+_GENERIC_SECRET_KEY_VALUE_PATTERN = re.compile(
+    r"(?im)(?P<prefix>(?<![\w.-])"
+    r"(?P<key>[\"']?[A-Za-z_][A-Za-z0-9_.-]*[\"']?)\s*[:=]\s*)"
+    r"(?:"
+    r"\"(?P<double_quoted_value>(?:\\.|[^\\\"\r\n])*)\""
+    r"|'(?P<single_quoted_value>(?:\\.|[^\\'\r\n])*)'"
+    r"|(?P<bare_value>[^\s,;#}\]]+)"
+    r")"
+)
+
 _XML_SECRET_ELEMENT_PATTERN = re.compile(
     rf"(?is)<(?P<tag>(?:[\w.-]+:)?(?:{_SECRET_KEY_NAMES}))\b[^>]*>"
     r"(?P<value>[\s\S]*?)"
@@ -287,6 +297,64 @@ def _is_valid_key_value_secret(match: re.Match[str]) -> bool:
     return True
 
 
+_GENERIC_SECRET_KEY_SINGLE_SEGMENTS = frozenset({
+    "password",
+    "passwd",
+    "pwd",
+    "secret",
+    "token",
+    "apikey",
+})
+
+_GENERIC_SECRET_KEY_SEQUENCES = (
+    ("auth", "token"),
+    ("access", "token"),
+    ("refresh", "token"),
+    ("api", "key"),
+    ("client", "secret"),
+    ("jwt", "secret"),
+    ("private", "key"),
+)
+
+
+def _key_segments(key: str) -> tuple[str, ...]:
+    unquoted = key.strip("\"'")
+    with_acronyms = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", unquoted)
+    with_camel_case = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", with_acronyms)
+    return tuple(
+        segment
+        for segment in re.split(r"[^A-Za-z0-9]+", with_camel_case.lower())
+        if segment
+    )
+
+
+def _contains_sequence(segments: tuple[str, ...], sequence: tuple[str, ...]) -> bool:
+    if len(sequence) > len(segments):
+        return False
+    return any(
+        segments[index : index + len(sequence)] == sequence
+        for index in range(0, len(segments) - len(sequence) + 1)
+    )
+
+
+def _is_valid_generic_key_secret(match: re.Match[str]) -> bool:
+    value = (
+        match.group("double_quoted_value")
+        or match.group("single_quoted_value")
+        or match.group("bare_value")
+        or ""
+    )
+    if value == "":
+        return False
+    segments = _key_segments(match.group("key"))
+    if any(segment in _GENERIC_SECRET_KEY_SINGLE_SEGMENTS for segment in segments):
+        return True
+    return any(
+        _contains_sequence(segments, sequence)
+        for sequence in _GENERIC_SECRET_KEY_SEQUENCES
+    )
+
+
 def _container_secret_span(match: re.Match[str]) -> tuple[int, int]:
     return _first_group_span(
         "docker_value",
@@ -361,6 +429,24 @@ def _key_value_secret_rule(redaction_label: str) -> Rule:
             "bare_value",
         ),
         is_valid=_is_valid_key_value_secret,
+    )
+
+
+def _generic_key_secret_rule(redaction_label: str) -> Rule:
+    return Rule(
+        rule_id="SC019",
+        name="Generic sensitive key-value",
+        category="credential",
+        severity="high",
+        pattern=_GENERIC_SECRET_KEY_VALUE_PATTERN,
+        replacement=redaction_label,
+        specificity=58,
+        redact_span=_first_group_span(
+            "double_quoted_value",
+            "single_quoted_value",
+            "bare_value",
+        ),
+        is_valid=_is_valid_generic_key_secret,
     )
 
 
@@ -661,6 +747,7 @@ def get_rules(
         _xml_secret_element_rule(redaction_label),
         _cli_secret_arg_rule(redaction_label),
         _key_value_secret_rule(redaction_label),
+        _generic_key_secret_rule(redaction_label),
     ]
 
     if redact_email:
