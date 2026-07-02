@@ -124,6 +124,24 @@ class TestDetectorRedaction(unittest.TestCase):
             "[PRIVATE-KEY REDACTED]",
         )
 
+    def test_short_dotted_value_is_not_jwt(self) -> None:
+        self.assertEqual(
+            _sanitize_with_rule("SC003", "short.dots.here"),
+            "short.dots.here",
+        )
+
+    def test_unassigned_secret_keyword_is_not_redacted(self) -> None:
+        self.assertEqual(
+            _sanitize_with_rule("SC001", "We need a new test token for this feature."),
+            "We need a new test token for this feature.",
+        )
+
+    def test_ordinary_url_is_not_connection_string(self) -> None:
+        self.assertEqual(
+            _sanitize_with_rule("SC004", "https://example.com/docs"),
+            "https://example.com/docs",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

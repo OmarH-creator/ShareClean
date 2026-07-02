@@ -56,5 +56,25 @@
   {
     "path": "false_positives/safe.txt",
     "by_category": {}
+  },
+  {
+    "path": "false_positives/urls.txt",
+    "by_category": {}
+  },
+  {
+    "path": "false_positives/versions.txt",
+    "by_category": {}
+  },
+  {
+    "path": "false_positives/unassigned_secrets.txt",
+    "by_category": {}
+  },
+  {
+    "path": "false_positives/malformed_ips.txt",
+    "by_category": {}
+  },
+  {
+    "path": "false_positives/short_dots.txt",
+    "by_category": {}
   }
 ]
