@@ -6,6 +6,18 @@ This project follows a simple release format inspired by Keep a Changelog and us
 
 ## Unreleased
 
+## 0.3.1 - 2026-07-02
+
+### Fixed
+
+- Consume optional provider-token padding so values like `OPENAI_API_KEY=...=` do not leave a trailing `=`.
+- Detect `db_password` and `database_password` key-value assignments while preserving surrounding quotes.
+- Redact JSON `cookie` values as a whole field instead of treating embedded cookie text as a header cookie.
+
+### Changed
+
+- Added short aliases `--private-ip` and `--phone` for opt-in private IP and phone redaction.
+
 ## 0.3.0 - 2026-07-02
 
 ### Added

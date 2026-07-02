@@ -47,6 +47,8 @@ shareclean app.log --check
 shareclean app.log --check --fail-on severity:high
 shareclean app.log --check --fail-on category:token,rule:SC004
 shareclean app.log --check --ignore-for-check category:pii_email
+shareclean app.log --private-ip
+shareclean app.log --phone
 shareclean app.log --custom-pattern "EMP-[0-9]{6}"
 ```
 
@@ -151,11 +153,11 @@ shareclean config show
 | `SC017` | Phone number | `pii_phone` | `medium` |
 | `SC018` | MAC address | `pii_hardware` | `low` |
 
-Private IP detection is off by default; enable it with `--redact-private-ip` or config. When enabled, it covers private IPv4 and IPv6 addresses.
+Private IP detection is off by default; enable it with `--redact-private-ip`, `--private-ip`, or config. When enabled, it covers private IPv4 and IPv6 addresses.
 
 Provider-aware token detection covers high-confidence shapes such as OpenAI, Anthropic, GitHub, GitLab, Hugging Face, Stripe, Slack, Telegram, SendGrid, AWS access keys, Google API keys, npm, PyPI, Docker Hub, Netlify, DigitalOcean, and Terraform Cloud tokens. Structured key-value detection preserves JSON, YAML, TOML, INI, and environment-file formatting where possible.
 
-Phone and MAC address detection are off by default to avoid noisy matches; enable them with `--redact-phone`, `--redact-mac-address`, or config.
+Phone and MAC address detection are off by default to avoid noisy matches; enable them with `--redact-phone`, `--phone`, `--redact-mac-address`, or config.
 
 Custom regex rules are reported as `CUSTOM001`, `CUSTOM002`, and so on. If a custom regex defines a named group called `value`, only that group is redacted; otherwise the whole match is replaced.
 
@@ -218,8 +220,10 @@ Locations are 1-based. End positions are exclusive. Columns count Unicode code p
 usage: shareclean [-h] [--version] [--check] [--output FILE] [--report]
                   [--report-format {text,json}] [--config FILE]
                   [--profile NAME] [--redact-email] [--no-redact-email]
-                  [--redact-private-ip] [--no-redact-private-ip]
-                  [--redact-phone] [--no-redact-phone]
+                  [--redact-private-ip] [--private-ip]
+                  [--no-redact-private-ip] [--no-private-ip]
+                  [--redact-phone] [--phone] [--no-redact-phone]
+                  [--no-phone]
                   [--redact-mac-address] [--no-redact-mac-address]
                   [--redaction-label TEXT] [--fail-on SELECTORS]
                   [--ignore-for-check SELECTORS]

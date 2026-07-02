@@ -76,6 +76,7 @@ def _add_config_options(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--redact-private-ip",
+        "--private-ip",
         dest="redact_private_ip",
         action="store_true",
         default=None,
@@ -83,6 +84,7 @@ def _add_config_options(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--no-redact-private-ip",
+        "--no-private-ip",
         dest="redact_private_ip",
         action="store_false",
         default=None,
@@ -90,6 +92,7 @@ def _add_config_options(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--redact-phone",
+        "--phone",
         dest="redact_phone",
         action="store_true",
         default=None,
@@ -97,6 +100,7 @@ def _add_config_options(parser: argparse.ArgumentParser) -> None:
     )
     parser.add_argument(
         "--no-redact-phone",
+        "--no-phone",
         dest="redact_phone",
         action="store_false",
         default=None,

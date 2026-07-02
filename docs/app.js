@@ -10,12 +10,13 @@ const samples = {
   stackTrace: `Traceback (most recent call last):
   File "C:\\Users\\Omar\\projects\\demo\\app.py", line 42, in connect
     client_secret=not-a-real-client-secret
+    db_password="fake-db-password!"
 RuntimeError: failed login for admin@example.com
 debug token=fake-reset-token-884422
 redis://cache:fake-redis-password@localhost:6379/0`,
   envSnippet: `APP_ENV=development
 PASSWORD=fake-password-for-demo
-OPENAI_API_KEY=sk-proj-fakeOpenAIProjectToken000000000000
+OPENAI_API_KEY=sk-proj-fakeOpenAIProjectToken000000000000=
 REFRESH_TOKEN=fake-refresh-token-value
 MYSQL_URL=mysql://root:fake-mysql-password@127.0.0.1:3306/app
 CONTACT_EMAIL=security@example.dev
@@ -38,7 +39,7 @@ const rules = [
   {
     id: "SC009",
     category: "token",
-    pattern: /\b(?:sk-proj-[A-Za-z0-9_-]{20,}|sk-ant-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{20,}|(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9]{20,}|[sp]k_(?:live|test)_[A-Za-z0-9]{16,}|xox[bpa]-[A-Za-z0-9-]{10,}|xapp-[A-Za-z0-9-]{10,}|\d{6,}:[A-Za-z0-9_-]{20,}|SK[0-9A-Fa-f]{32}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}|key-[0-9A-Fa-f]{32}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{20,}|dop_v1_[0-9A-Fa-f]{64}|nfp_[A-Za-z0-9_-]{20,}|dckr_pat_[A-Za-z0-9_=.-]{20,}|npm_[A-Za-z0-9]{20,}|pypi-[A-Za-z0-9_-]{20,}|[A-Za-z0-9]{14}\.atlasv1\.[A-Za-z0-9_-]{20,})\b/g,
+    pattern: /\b(?:sk-proj-[A-Za-z0-9_-]{20,}={0,2}|sk-ant-[A-Za-z0-9_-]{20,}={0,2}|sk-[A-Za-z0-9]{20,}={0,2}|(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9]{20,}|[sp]k_(?:live|test)_[A-Za-z0-9]{16,}|xox[bpa]-[A-Za-z0-9-]{10,}|xapp-[A-Za-z0-9-]{10,}|\d{6,}:[A-Za-z0-9_-]{20,}|SK[0-9A-Fa-f]{32}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}|key-[0-9A-Fa-f]{32}|(?:AKIA|ASIA)[A-Z0-9]{16}|AIza[A-Za-z0-9_-]{20,}|dop_v1_[0-9A-Fa-f]{64}|nfp_[A-Za-z0-9_-]{20,}|dckr_pat_[A-Za-z0-9_=.-]{20,}|npm_[A-Za-z0-9]{20,}|pypi-[A-Za-z0-9_-]{20,}|[A-Za-z0-9]{14}\.atlasv1\.[A-Za-z0-9_-]{20,})(?=$|[\s,;}\]"'])/g,
     replacement: () => genericLabel(),
   },
   {
@@ -50,7 +51,7 @@ const rules = [
   {
     id: "SC012",
     category: "token",
-    pattern: /((?:\b(?:Cookie|Set-Cookie)\s*:\s*)?(?:^|[;\s])(?:sessionid|session[_-]?id|session|sid|auth[_-]?token|jwt|csrf[_-]?token|csrftoken|remember[_-]?me)\s*=\s*)([^;\s,]+)/gim,
+    pattern: /((?:\b(?:Cookie|Set-Cookie)\s*:\s*|^|;\s*)(?:sessionid|session[_-]?id|session|sid|auth[_-]?token|jwt|csrf[_-]?token|csrftoken|remember[_-]?me)\s*=\s*)([^;\s,]+)/gim,
     replacement: (_match, captures) => `${captures[0]}${genericLabel()}`,
   },
   {
@@ -74,7 +75,7 @@ const rules = [
   {
     id: "SC001",
     category: "credential",
-    pattern: /(^|[^\w-])(["']?(?:_?auth[_-]?token|password|passwd|pwd|api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?id|sessionid|csrf[_-]?token|csrftoken|jwt|jwt[_-]?secret|private[_-]?key|secret|client[_-]?secret|openai[_-]?api[_-]?key|anthropic[_-]?api[_-]?key|github[_-]?token|gitlab[_-]?token|huggingface[_-]?token|hf[_-]?token|stripe[_-]?(?:secret|publishable)?[_-]?key|slack[_-]?token|discord[_-]?token|telegram[_-]?token|twilio[_-]?(?:api[_-]?)?key|sendgrid[_-]?api[_-]?key|mailgun[_-]?api[_-]?key|aws[_-]?(?:access[_-]?key[_-]?id|secret[_-]?access[_-]?key|session[_-]?token)|azure[_-]?(?:storage[_-]?key|sas[_-]?token)|google[_-]?(?:api[_-]?key|application[_-]?credentials|client[_-]?secret)|firebase[_-]?api[_-]?key|cloudflare[_-]?api[_-]?token|digitalocean[_-]?token|vercel[_-]?token|netlify[_-]?token|docker(?:hub)?[_-]?token|npm[_-]?token|pypi[_-]?token|terraform(?:[_-]?cloud)?[_-]?token|database[_-]?url|redis[_-]?url|mongo(?:db)?[_-]?(?:uri|url)|smtp[_-]?(?:password|url))["']?\s*[:=]\s*)(["']?)([^\s,;#}\]"']+)(\3)/gim,
+    pattern: /(^|[^\w-])(["']?(?:_?auth[_-]?token|password|passwd|pwd|db[_-]?password|database[_-]?password|api[_-]?key|apikey|token|access[_-]?token|refresh[_-]?token|id[_-]?token|session[_-]?id|sessionid|csrf[_-]?token|csrftoken|cookie|set[_-]?cookie|jwt|jwt[_-]?secret|private[_-]?key|secret|client[_-]?secret|openai[_-]?api[_-]?key|anthropic[_-]?api[_-]?key|github[_-]?token|gitlab[_-]?token|huggingface[_-]?token|hf[_-]?token|stripe[_-]?(?:secret|publishable)?[_-]?key|slack[_-]?token|discord[_-]?token|telegram[_-]?token|twilio[_-]?(?:api[_-]?)?key|sendgrid[_-]?api[_-]?key|mailgun[_-]?api[_-]?key|aws[_-]?(?:access[_-]?key[_-]?id|secret[_-]?access[_-]?key|session[_-]?token)|azure[_-]?(?:storage[_-]?key|sas[_-]?token)|google[_-]?(?:api[_-]?key|application[_-]?credentials|client[_-]?secret)|firebase[_-]?api[_-]?key|cloudflare[_-]?api[_-]?token|digitalocean[_-]?token|vercel[_-]?token|netlify[_-]?token|docker(?:hub)?[_-]?token|npm[_-]?token|pypi[_-]?token|terraform(?:[_-]?cloud)?[_-]?token|database[_-]?url|redis[_-]?url|mongo(?:db)?[_-]?(?:uri|url)|smtp[_-]?(?:password|url))["']?\s*[:=]\s*)(["']?)([^\s,;#}\]"']+)(\3)/gim,
     replacement: (_match, captures) => `${captures[0]}${captures[1]}${captures[2]}${genericLabel()}${captures[4]}`,
   },
   {

@@ -51,7 +51,7 @@ class TestVersionFlag(unittest.TestCase):
             with self.assertRaises(SystemExit) as ctx:
                 main()
         self.assertEqual(ctx.exception.code, 0)
-        self.assertIn("shareclean 0.3.0", stdout.getvalue())
+        self.assertIn("shareclean 0.3.1", stdout.getvalue())
         self.assertEqual(stderr.getvalue(), "")
 
 
@@ -128,12 +128,48 @@ class TestRedactionFlags(unittest.TestCase):
         finally:
             os.unlink(path)
 
+    def test_private_ip_short_alias(self) -> None:
+        path = _write_tempfile("Server: 10.0.0.42\n")
+        try:
+            code, out, _err = run_cli("--private-ip", path)
+            self.assertEqual(code, 0)
+            self.assertIn("[PRIVATE-IP]", out)
+        finally:
+            os.unlink(path)
+
+    def test_private_ip_preserved_without_flag(self) -> None:
+        path = _write_tempfile("Server: 192.168.1.25\n")
+        try:
+            code, out, _err = run_cli(path)
+            self.assertEqual(code, 0)
+            self.assertIn("192.168.1.25", out)
+        finally:
+            os.unlink(path)
+
     def test_redact_phone_flag(self) -> None:
         path = _write_tempfile("Call +1 555-010-1234\n")
         try:
             code, out, _err = run_cli("--redact-phone", path)
             self.assertEqual(code, 0)
             self.assertIn("[PHONE REDACTED]", out)
+        finally:
+            os.unlink(path)
+
+    def test_phone_short_alias(self) -> None:
+        path = _write_tempfile("Call +1 555-010-1234\n")
+        try:
+            code, out, _err = run_cli("--phone", path)
+            self.assertEqual(code, 0)
+            self.assertIn("[PHONE REDACTED]", out)
+        finally:
+            os.unlink(path)
+
+    def test_phone_preserved_without_flag(self) -> None:
+        path = _write_tempfile("Call +1 555-010-1234\n")
+        try:
+            code, out, _err = run_cli(path)
+            self.assertEqual(code, 0)
+            self.assertIn("+1 555-010-1234", out)
         finally:
             os.unlink(path)
 

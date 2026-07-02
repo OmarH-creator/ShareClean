@@ -94,6 +94,18 @@ class TestDetectorRedaction(unittest.TestCase):
             'client_secret="[REDACTED]"',
         )
 
+    def test_db_password_key_preserves_quotes(self) -> None:
+        self.assertEqual(
+            _sanitize_with_rule("SC001", 'db_password="Sup3r$ecret!"'),
+            'db_password="[REDACTED]"',
+        )
+
+    def test_json_cookie_key_redacts_whole_cookie_value(self) -> None:
+        result = sanitize('{"cookie": "session=abcdef123456"}', get_rules())
+        self.assertEqual(result.cleaned_text, '{"cookie": "[REDACTED]"}')
+        self.assertEqual(len(result.findings), 1)
+        self.assertEqual(result.findings[0].rule_id, "SC001")
+
     def test_yaml_key_value_redacts_bare_value(self) -> None:
         self.assertEqual(
             _sanitize_with_rule("SC001", "refresh_token: fake-yaml-token"),
@@ -166,6 +178,19 @@ class TestDetectorRedaction(unittest.TestCase):
             "[PRIVATE-IP]",
         )
 
+    def test_private_ipv4_ranges_redacted_when_enabled(self) -> None:
+        text = "192.168.1.25 10.0.0.42 172.16.15.90"
+        self.assertEqual(
+            _sanitize_with_rule("SC007", text, redact_private_ip=True),
+            "[PRIVATE-IP] [PRIVATE-IP] [PRIVATE-IP]",
+        )
+
+    def test_private_ip_preserved_by_default(self) -> None:
+        text = "192.168.1.25 10.0.0.42 172.16.15.90 fd12:3456:789a::1"
+        result = sanitize(text, get_rules())
+        self.assertEqual(result.cleaned_text, text)
+        self.assertEqual(result.findings, [])
+
     def test_invalid_private_ip_is_not_redacted(self) -> None:
         self.assertEqual(
             _sanitize_with_rule(
@@ -180,7 +205,7 @@ class TestDetectorRedaction(unittest.TestCase):
         self.assertEqual(
             _sanitize_with_rule(
                 "SC007",
-                "fd00::1234",
+                "fd12:3456:789a::1",
                 redact_private_ip=True,
             ),
             "[PRIVATE-IP]",
@@ -218,6 +243,10 @@ class TestDetectorRedaction(unittest.TestCase):
     def test_provider_token_redacted(self) -> None:
         token = "sk-proj-fakeOpenAIProjectToken000000000000"
         self.assertEqual(_sanitize_with_rule("SC009", token), "[REDACTED]")
+
+    def test_openai_provider_token_consumes_padding(self) -> None:
+        text = "OPENAI_API_KEY=sk-proj-fakeOpenAIProjectToken000000000000="
+        self.assertEqual(_sanitize_with_rule("SC009", text), "OPENAI_API_KEY=[REDACTED]")
 
     def test_github_provider_token_redacted(self) -> None:
         token = "ghp_fakeGitHubToken000000000000000000"
@@ -302,6 +331,12 @@ class TestDetectorRedaction(unittest.TestCase):
             ),
             "Call [PHONE REDACTED]",
         )
+
+    def test_phone_number_preserved_by_default(self) -> None:
+        text = "Call +1 555-010-1234"
+        result = sanitize(text, get_rules())
+        self.assertEqual(result.cleaned_text, text)
+        self.assertEqual(result.findings, [])
 
     def test_mac_address_redacted_when_enabled(self) -> None:
         self.assertEqual(

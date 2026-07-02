@@ -99,9 +99,11 @@ _BEARER_TOKEN_PATTERN = re.compile(
 
 _SECRET_KEY_NAMES = (
     r"_?auth[_-]?token|authorization|bearer|password|passwd|pwd|secret|"
+    r"db[_-]?password|database[_-]?password|"
     r"client[_-]?secret|api[_-]?key|apikey|token|access[_-]?token|"
     r"refresh[_-]?token|id[_-]?token|session[_-]?id|sessionid|"
-    r"csrf[_-]?token|csrftoken|jwt|jwt[_-]?secret|private[_-]?key|"
+    r"csrf[_-]?token|csrftoken|cookie|set[_-]?cookie|jwt|jwt[_-]?secret|"
+    r"private[_-]?key|"
     r"private[_-]?key[_-]?id|account[_-]?key|shared[_-]?access[_-]?signature|"
     r"openai[_-]?api[_-]?key|anthropic[_-]?api[_-]?key|"
     r"github[_-]?token|gitlab[_-]?token|huggingface[_-]?token|"
@@ -124,7 +126,8 @@ _KEY_VALUE_SECRET_PATTERN = re.compile(
     rf"(?im)(?P<prefix>(?<![\w-])(?P<key>[\"']?(?:{_SECRET_KEY_NAMES})[\"']?)"
     r"\s*[:=]\s*)"
     r"(?:"
-    r"(?P<quote>[\"'])(?P<quoted_value>(?:\\.|[^\\\"'\r\n])*)(?P=quote)"
+    r"\"(?P<double_quoted_value>(?:\\.|[^\\\"\r\n])*)\""
+    r"|'(?P<single_quoted_value>(?:\\.|[^\\'\r\n])*)'"
     r"|(?P<bare_value>[^\s,;#}\]]+)"
     r")"
 )
@@ -137,9 +140,9 @@ _XML_SECRET_ELEMENT_PATTERN = re.compile(
 
 _PROVIDER_TOKEN_PATTERN = re.compile(
     r"\b(?:"
-    r"sk-proj-[A-Za-z0-9_-]{20,}|"
-    r"sk-ant-[A-Za-z0-9_-]{20,}|"
-    r"sk-[A-Za-z0-9]{20,}|"
+    r"sk-proj-[A-Za-z0-9_-]{20,}={0,2}|"
+    r"sk-ant-[A-Za-z0-9_-]{20,}={0,2}|"
+    r"sk-[A-Za-z0-9]{20,}={0,2}|"
     r"(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|"
     r"github_pat_[A-Za-z0-9_]{20,}|"
     r"glpat-[A-Za-z0-9_-]{20,}|"
@@ -159,7 +162,7 @@ _PROVIDER_TOKEN_PATTERN = re.compile(
     r"npm_[A-Za-z0-9]{20,}|"
     r"pypi-[A-Za-z0-9_-]{20,}|"
     r"[A-Za-z0-9]{14}\.atlasv1\.[A-Za-z0-9_-]{20,}"
-    r")\b"
+    r")(?=$|[\s,;}\]\"'])"
 )
 
 _WEBHOOK_URL_PATTERN = re.compile(
@@ -177,7 +180,7 @@ _URL_QUERY_SECRET_PATTERN = re.compile(
 )
 
 _COOKIE_SECRET_PATTERN = re.compile(
-    r"(?im)(?P<prefix>(?:\b(?:Cookie|Set-Cookie)\s*:\s*)?(?:^|[;\s])"
+    r"(?im)(?P<prefix>(?:\b(?:Cookie|Set-Cookie)\s*:\s*|^|;\s*)"
     r"(?:sessionid|session[_-]?id|session|sid|auth[_-]?token|jwt|"
     r"csrf[_-]?token|csrftoken|remember[_-]?me)\s*=\s*)"
     r"(?P<value>[^;\s,]+)"
@@ -270,7 +273,12 @@ def _is_valid_private_ip(match: re.Match[str]) -> bool:
 
 
 def _is_valid_key_value_secret(match: re.Match[str]) -> bool:
-    value = match.group("quoted_value") or match.group("bare_value") or ""
+    value = (
+        match.group("double_quoted_value")
+        or match.group("single_quoted_value")
+        or match.group("bare_value")
+        or ""
+    )
     if value == "":
         return False
     key = match.group("key").strip("\"'").lower().replace("-", "_")
@@ -347,7 +355,11 @@ def _key_value_secret_rule(redaction_label: str) -> Rule:
         pattern=_KEY_VALUE_SECRET_PATTERN,
         replacement=redaction_label,
         specificity=60,
-        redact_span=_first_group_span("quoted_value", "bare_value"),
+        redact_span=_first_group_span(
+            "double_quoted_value",
+            "single_quoted_value",
+            "bare_value",
+        ),
         is_valid=_is_valid_key_value_secret,
     )
 

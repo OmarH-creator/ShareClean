@@ -2,7 +2,7 @@
 
 from shareclean.detectors import add_custom_regex
 
-__version__ = "0.3.0"
-version = "0.3.0"
+__version__ = "0.3.1"
+version = "0.3.1"
 
 __all__ = ["__version__", "version", "add_custom_regex"]
