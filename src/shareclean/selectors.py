@@ -17,6 +17,16 @@ VALID_RULE_IDS = frozenset({
     "SC006",
     "SC007",
     "SC008",
+    "SC009",
+    "SC010",
+    "SC011",
+    "SC012",
+    "SC013",
+    "SC014",
+    "SC015",
+    "SC016",
+    "SC017",
+    "SC018",
 })
 
 
@@ -57,7 +67,9 @@ def parse_selector_values(values: Iterable[str] | None) -> list[Selector]:
             value = value.strip()
             if kind == "rule":
                 value = value.upper()
-                if value not in VALID_RULE_IDS:
+                if value not in VALID_RULE_IDS and not (
+                    value.startswith("CUSTOM") and value[6:].isdigit()
+                ):
                     raise SelectorError(f"Unknown rule selector: {value}")
             elif kind == "category":
                 value = value.lower()

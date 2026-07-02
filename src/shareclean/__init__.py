@@ -1,4 +1,8 @@
 """ShareClean: sanitize sensitive values before sharing text publicly."""
 
-__version__ = "0.2.1"
-version = "0.2.1"
+from shareclean.detectors import add_custom_regex
+
+__version__ = "0.3.0"
+version = "0.3.0"
+
+__all__ = ["__version__", "version", "add_custom_regex"]

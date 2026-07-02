@@ -1,0 +1,6 @@
+Cookie: sessionid=fake-session; theme=light; auth_token=fake-auth
+Set-Cookie: csrftoken=fake-csrf; Path=/
+url=https://example.com/callback?access_token=fake-url-token&safe=1
+shareclean --token fake-cli-token
+webhook=https://hooks.slack.com/services/T00000000/B00000000/fakeWebhookSecret
+smtp=smtp://mailer:fake-smtp-pass@smtp.example.com:587

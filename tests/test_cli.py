@@ -51,7 +51,7 @@ class TestVersionFlag(unittest.TestCase):
             with self.assertRaises(SystemExit) as ctx:
                 main()
         self.assertEqual(ctx.exception.code, 0)
-        self.assertIn("shareclean 0.2.1", stdout.getvalue())
+        self.assertIn("shareclean 0.3.0", stdout.getvalue())
         self.assertEqual(stderr.getvalue(), "")
 
 
@@ -125,6 +125,46 @@ class TestRedactionFlags(unittest.TestCase):
             code, out, _err = run_cli("--redact-private-ip", path)
             self.assertEqual(code, 0)
             self.assertIn("[PRIVATE-IP]", out)
+        finally:
+            os.unlink(path)
+
+    def test_redact_phone_flag(self) -> None:
+        path = _write_tempfile("Call +1 555-010-1234\n")
+        try:
+            code, out, _err = run_cli("--redact-phone", path)
+            self.assertEqual(code, 0)
+            self.assertIn("[PHONE REDACTED]", out)
+        finally:
+            os.unlink(path)
+
+    def test_redact_mac_address_flag(self) -> None:
+        path = _write_tempfile("mac=00:11:22:33:44:55\n")
+        try:
+            code, out, _err = run_cli("--redact-mac-address", path)
+            self.assertEqual(code, 0)
+            self.assertIn("[MAC REDACTED]", out)
+        finally:
+            os.unlink(path)
+
+    def test_custom_pattern_flag(self) -> None:
+        path = _write_tempfile("employee EMP-123456\n")
+        try:
+            code, out, _err = run_cli("--custom-pattern", "EMP-[0-9]{6}", path)
+            self.assertEqual(code, 0)
+            self.assertEqual(out.replace("\r\n", "\n"), "employee [REDACTED]\n")
+        finally:
+            os.unlink(path)
+
+    def test_custom_pattern_named_value_group_preserves_context(self) -> None:
+        path = _write_tempfile("tenant=fake-tenant-123\n")
+        try:
+            code, out, _err = run_cli(
+                "--custom-pattern",
+                r"tenant=(?P<value>[a-z0-9-]+)",
+                path,
+            )
+            self.assertEqual(code, 0)
+            self.assertEqual(out.replace("\r\n", "\n"), "tenant=[REDACTED]\n")
         finally:
             os.unlink(path)
 
@@ -211,6 +251,21 @@ class TestCheckMode(unittest.TestCase):
             code, _out, err = run_cli("--check", "--fail-on", "category:nope", path)
             self.assertEqual(code, 2)
             self.assertIn("Unknown category", err)
+        finally:
+            os.unlink(path)
+
+    def test_fail_on_custom_rule_selector(self) -> None:
+        path = _write_tempfile("employee EMP-123456\n")
+        try:
+            code, _out, _err = run_cli(
+                "--check",
+                "--custom-pattern",
+                "EMP-[0-9]{6}",
+                "--fail-on",
+                "rule:CUSTOM001",
+                path,
+            )
+            self.assertEqual(code, 1)
         finally:
             os.unlink(path)
 

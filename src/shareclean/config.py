@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,8 @@ BOOL_FALSE = frozenset({"false", "0", "no", "off"})
 
 ENV_REDACT_EMAIL = "SHARECLEAN_REDACT_EMAIL"
 ENV_REDACT_PRIVATE_IP = "SHARECLEAN_REDACT_PRIVATE_IP"
+ENV_REDACT_PHONE = "SHARECLEAN_REDACT_PHONE"
+ENV_REDACT_MAC_ADDRESS = "SHARECLEAN_REDACT_MAC_ADDRESS"
 ENV_REDACTION_LABEL = "SHARECLEAN_REDACTION_LABEL"
 ENV_PROFILE = "SHARECLEAN_PROFILE"
 ENV_FAIL_ON = "SHARECLEAN_FAIL_ON"
@@ -28,18 +31,24 @@ ENV_IGNORE_FOR_CHECK = "SHARECLEAN_IGNORE_FOR_CHECK"
 ROOT_KEYS = frozenset({
     "redact_email",
     "redact_private_ip",
+    "redact_phone",
+    "redact_mac_address",
     "redaction_label",
     "profile",
     "fail_on",
     "ignore_for_check",
+    "custom_patterns",
     "profiles",
 })
 PROFILE_KEYS = frozenset({
     "redact_email",
     "redact_private_ip",
+    "redact_phone",
+    "redact_mac_address",
     "redaction_label",
     "fail_on",
     "ignore_for_check",
+    "custom_patterns",
 })
 
 
@@ -51,16 +60,20 @@ class ConfigError(ValueError):
 class ShareCleanConfig:
     redact_email: bool = True
     redact_private_ip: bool = False
+    redact_phone: bool = False
+    redact_mac_address: bool = False
     redaction_label: str = DEFAULT_REDACTION_LABEL
     profile: str = "default"
     fail_on: list[str] | None = None
     ignore_for_check: list[str] | None = None
+    custom_patterns: list[dict[str, str]] | None = None
 
     def with_lists(self) -> "ShareCleanConfig":
         return replace(
             self,
             fail_on=list(self.fail_on or []),
             ignore_for_check=list(self.ignore_for_check or []),
+            custom_patterns=list(self.custom_patterns or []),
         )
 
     def to_public_dict(self) -> dict[str, Any]:
@@ -185,6 +198,61 @@ def _validate_selector_list(path: Path | None, key: str, value: object) -> list[
     return list(value)
 
 
+def _validate_custom_flags(path: Path | None, value: object) -> str:
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise _value_error(path, "custom pattern flags must be a string")
+    valid = {"", "i", "ignorecase", "ignore_case", "m", "multiline", "s", "dotall"}
+    for item in value.split(","):
+        normalized = item.strip().lower()
+        if normalized not in valid:
+            raise _value_error(path, f"unknown custom pattern flag: {item.strip()}")
+    return value
+
+
+def _validate_custom_patterns(
+    path: Path | None,
+    value: object,
+) -> list[dict[str, str]]:
+    if not isinstance(value, list):
+        raise _value_error(path, "custom_patterns must be a list of tables")
+
+    patterns: list[dict[str, str]] = []
+    for index, item in enumerate(value, 1):
+        if not isinstance(item, dict):
+            raise _value_error(path, f"custom_patterns[{index}] must be a table")
+        unknown = sorted(set(item) - {"name", "pattern", "replacement", "flags"})
+        if unknown:
+            raise _value_error(
+                path,
+                f"unknown custom_patterns[{index}] key(s): {', '.join(unknown)}",
+            )
+
+        name = item.get("name", f"Custom regex {index}")
+        pattern = item.get("pattern")
+        replacement = item.get("replacement")
+        flags = _validate_custom_flags(path, item.get("flags"))
+
+        if not isinstance(name, str) or not name:
+            raise _value_error(path, f"custom_patterns[{index}].name must be a string")
+        if not isinstance(pattern, str) or not pattern:
+            raise _value_error(path, f"custom_patterns[{index}].pattern must be a string")
+        try:
+            re.compile(pattern)
+        except re.error as exc:
+            raise _value_error(
+                path,
+                f"custom_patterns[{index}].pattern is invalid: {exc}",
+            ) from exc
+
+        pattern_config = {"name": name, "pattern": pattern, "flags": flags}
+        if replacement is not None:
+            pattern_config["replacement"] = _validate_label(path, replacement)
+        patterns.append(pattern_config)
+    return patterns
+
+
 def _validate_table(
     path: Path | None,
     table: dict[str, Any],
@@ -214,7 +282,12 @@ def _validate_table(
                 )
                 profiles[profile_name] = profile_config
             continue
-        if key in {"redact_email", "redact_private_ip"}:
+        if key in {
+            "redact_email",
+            "redact_private_ip",
+            "redact_phone",
+            "redact_mac_address",
+        }:
             values[key] = _validate_bool(path, key, value)
         elif key == "redaction_label":
             values[key] = _validate_label(path, value)
@@ -222,6 +295,8 @@ def _validate_table(
             values[key] = _validate_string(path, key, value)
         elif key in {"fail_on", "ignore_for_check"}:
             values[key] = _validate_selector_list(path, key, value)
+        elif key == "custom_patterns":
+            values[key] = _validate_custom_patterns(path, value)
     return values, profiles
 
 
@@ -255,6 +330,16 @@ def _env_values(environ: dict[str, str]) -> tuple[dict[str, Any], str | None]:
         values["redact_private_ip"] = _parse_env_bool(
             ENV_REDACT_PRIVATE_IP,
             environ[ENV_REDACT_PRIVATE_IP],
+        )
+    if ENV_REDACT_PHONE in environ:
+        values["redact_phone"] = _parse_env_bool(
+            ENV_REDACT_PHONE,
+            environ[ENV_REDACT_PHONE],
+        )
+    if ENV_REDACT_MAC_ADDRESS in environ:
+        values["redact_mac_address"] = _parse_env_bool(
+            ENV_REDACT_MAC_ADDRESS,
+            environ[ENV_REDACT_MAC_ADDRESS],
         )
     if ENV_REDACTION_LABEL in environ:
         values["redaction_label"] = _validate_label(None, environ[ENV_REDACTION_LABEL])

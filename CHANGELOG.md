@@ -6,6 +6,23 @@ This project follows a simple release format inspired by Keep a Changelog and us
 
 ## Unreleased
 
+## 0.3.0 - 2026-07-02
+
+### Added
+
+- Dedicated provider-token detection for common API key and token prefixes across OpenAI, Anthropic, GitHub, GitLab, Hugging Face, Stripe, Slack, Telegram, SendGrid, AWS, Google, npm, PyPI, Docker Hub, Netlify, DigitalOcean, and Terraform Cloud.
+- Dedicated redaction rules for Slack and Discord webhook URLs, sensitive URL query parameters, cookie values, CLI secret arguments, XML secret elements, SAML assertions, Docker login secrets, and Kubernetes secret values.
+- Opt-in phone number and MAC address redaction.
+- User-defined custom regex redaction patterns through config, CLI, and the public `add_custom_regex` helper.
+- Regression fixtures for provider tokens, structured config secrets, URL query secrets, cookies, CLI arguments, SMTP connection strings, SAML, XML, cloud config values, and container secrets.
+
+### Changed
+
+- Key-value secret detection now preserves quotes for JSON, TOML, INI, YAML, and environment-style assignments where possible.
+- Connection-string password redaction now covers additional database/cache schemes, JDBC-style URLs, and SMTP URLs.
+- Private-IP redaction now covers private IPv6 addresses when private-IP redaction is enabled.
+- Local path redaction now covers WSL-style `/mnt/<drive>/Users/<user>/` paths.
+
 ## 0.2.1 - 2026-07-02
 
 ### Fixed

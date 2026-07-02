@@ -47,6 +47,7 @@ shareclean app.log --check
 shareclean app.log --check --fail-on severity:high
 shareclean app.log --check --fail-on category:token,rule:SC004
 shareclean app.log --check --ignore-for-check category:pii_email
+shareclean app.log --custom-pattern "EMP-[0-9]{6}"
 ```
 
 `--check` exits `1` only for findings selected by the check policy and never writes sanitized text to stdout.
@@ -61,8 +62,14 @@ ShareClean supports committed project policy in either `pyproject.toml` or `.sha
 [tool.shareclean]
 redact_email = true
 redact_private_ip = false
+redact_phone = false
+redact_mac_address = false
 redaction_label = "[REDACTED]"
 profile = "default"
+custom_patterns = [
+  { name = "Employee ID", pattern = "EMP-[0-9]{6}" },
+  { name = "Tenant", pattern = "tenant=(?P<value>[a-z0-9-]+)" },
+]
 
 [tool.shareclean.profiles.ci]
 redact_email = true
@@ -75,6 +82,11 @@ For `.shareclean.toml`, omit the `tool.shareclean` prefix:
 ```toml
 redact_email = true
 redact_private_ip = false
+redact_phone = false
+redact_mac_address = false
+custom_patterns = [
+  { name = "Employee ID", pattern = "EMP-[0-9]{6}" },
+]
 
 [profiles.ci]
 redact_private_ip = true
@@ -101,6 +113,8 @@ Environment variables:
 
 - `SHARECLEAN_REDACT_EMAIL`
 - `SHARECLEAN_REDACT_PRIVATE_IP`
+- `SHARECLEAN_REDACT_PHONE`
+- `SHARECLEAN_REDACT_MAC_ADDRESS`
 - `SHARECLEAN_REDACTION_LABEL`
 - `SHARECLEAN_PROFILE`
 - `SHARECLEAN_FAIL_ON`
@@ -126,8 +140,35 @@ shareclean config show
 | `SC006` | Local user path | `pii_path` | `medium` |
 | `SC007` | Private IP address | `internal_network` | `medium` |
 | `SC008` | PEM private-key block | `private_key` | `critical` |
+| `SC009` | Known provider API token | `token` | `high` |
+| `SC010` | Webhook URL | `token` | `critical` |
+| `SC011` | URL query secret | `credential` | `high` |
+| `SC012` | Cookie secret | `token` | `high` |
+| `SC013` | CLI secret argument | `credential` | `high` |
+| `SC014` | XML secret element | `credential` | `high` |
+| `SC015` | SAML assertion | `token` | `critical` |
+| `SC016` | Docker or Kubernetes secret | `credential` | `high` |
+| `SC017` | Phone number | `pii_phone` | `medium` |
+| `SC018` | MAC address | `pii_hardware` | `low` |
 
-Private IP detection is off by default; enable it with `--redact-private-ip` or config.
+Private IP detection is off by default; enable it with `--redact-private-ip` or config. When enabled, it covers private IPv4 and IPv6 addresses.
+
+Provider-aware token detection covers high-confidence shapes such as OpenAI, Anthropic, GitHub, GitLab, Hugging Face, Stripe, Slack, Telegram, SendGrid, AWS access keys, Google API keys, npm, PyPI, Docker Hub, Netlify, DigitalOcean, and Terraform Cloud tokens. Structured key-value detection preserves JSON, YAML, TOML, INI, and environment-file formatting where possible.
+
+Phone and MAC address detection are off by default to avoid noisy matches; enable them with `--redact-phone`, `--redact-mac-address`, or config.
+
+Custom regex rules are reported as `CUSTOM001`, `CUSTOM002`, and so on. If a custom regex defines a named group called `value`, only that group is redacted; otherwise the whole match is replaced.
+
+Programmatic use:
+
+```python
+from shareclean import add_custom_regex
+from shareclean.detectors import get_rules
+from shareclean.redactor import sanitize
+
+rules = add_custom_regex(get_rules(), r"employee=(?P<value>EMP-[0-9]{6})")
+result = sanitize("employee=EMP-123456", rules)
+```
 
 When detectors overlap on the same text range, ShareClean emits one finding using the highest-severity rule. If severities match, it uses the most specific detector.
 
@@ -178,8 +219,11 @@ usage: shareclean [-h] [--version] [--check] [--output FILE] [--report]
                   [--report-format {text,json}] [--config FILE]
                   [--profile NAME] [--redact-email] [--no-redact-email]
                   [--redact-private-ip] [--no-redact-private-ip]
+                  [--redact-phone] [--no-redact-phone]
+                  [--redact-mac-address] [--no-redact-mac-address]
                   [--redaction-label TEXT] [--fail-on SELECTORS]
                   [--ignore-for-check SELECTORS]
+                  [--custom-pattern REGEX]
                   [FILE]
 ```
 
@@ -209,7 +253,7 @@ ShareClean is intentionally local and transparent:
 
 ShareClean is pattern-based. It can miss unusual formats and can redact benign text that resembles a secret. It is not a replacement for repository secret scanners, source-history scanning, or DLP systems.
 
-The test corpus under `tests/fixtures/` uses only fake values and is split into generic, cloud, database, CI/CD, SaaS, log, YAML/JSON/env, and false-positive packs. Bug reports that change detection should add a regression fixture using clearly fake data.
+The test corpus under `tests/fixtures/` uses only fake values and is split into generic, cloud, database, CI/CD, SaaS, log, YAML/JSON/env, provider-token, cookie/URL/CLI, and false-positive packs. Bug reports that change detection should add a regression fixture using clearly fake data.
 
 ## Development
 

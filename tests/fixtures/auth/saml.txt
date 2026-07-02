@@ -1,0 +1,2 @@
+SAMLResponse=ZmFrZS1zYW1sLXJlc3BvbnNlLXZhbHVlLWZvci10ZXN0aW5nLW9ubHk= # fake
+<saml:Assertion>fake-saml-assertion-payload</saml:Assertion>
