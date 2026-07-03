@@ -6,6 +6,8 @@ This project follows a simple release format inspired by Keep a Changelog and us
 
 ## Unreleased
 
+## 0.3.5 - 2026-07-03
+
 ### Added
 
 - Added optional explain-mode report payloads for built-in and custom regex findings, including safe rule metadata and human-readable reasons.
