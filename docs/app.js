@@ -57,7 +57,8 @@ const rules = [
   {
     id: "SC002",
     category: "token",
-    pattern: /(\bauthorization\s*[:=]\s*bearer\s+)([^\s,;]+)/gi,
+    pattern: /(\bauthorization\s*[:=]\s*bearer\s+)(<[^>]+>|[^\s,;#}\]"'()<>]+)/gi,
+    isValid: (_match, captures) => !isRedactionPlaceholderValue(captures[1]),
     replacement: (_match, captures) => `${captures[0]}${genericLabel()}`,
   },
   {
@@ -70,13 +71,15 @@ const rules = [
   {
     id: "SC012",
     category: "token",
-    pattern: /((?:\b(?:Cookie|Set-Cookie)\s*:\s*|^|;\s*)(?:sessionid|session[_-]?id|session|sid|auth[_-]?token|jwt|csrf[_-]?token|csrftoken|remember[_-]?me)\s*=\s*)([^;\s,]+)/gim,
+    pattern: /((?:\b(?:Cookie|Set-Cookie)\s*:\s*|^|;\s*)(?:sessionid|session[_-]?id|session|sid|auth[_-]?token|jwt|csrf[_-]?token|csrftoken|remember[_-]?me)\s*=\s*)(<[^>]+>|[^;\s,}\]"'()<>]+)/gim,
+    isValid: (_match, captures) => !isRedactionPlaceholderValue(captures[1]),
     replacement: (_match, captures) => `${captures[0]}${genericLabel()}`,
   },
   {
     id: "SC011",
     category: "credential",
-    pattern: /([?&](?:token|api[_-]?key|apikey|key|password|passwd|pwd|secret|access[_-]?token|refresh[_-]?token|auth|signature|sig)=)([^&#\s]+)/gi,
+    pattern: /([?&](?:token|api[_-]?key|apikey|key|password|passwd|pwd|secret|access[_-]?token|refresh[_-]?token|auth|signature|sig)=)(<[^>]+>|[^&#\s,;}\]"'()<>]+)/gi,
+    isValid: (_match, captures) => !isRedactionPlaceholderValue(captures[1]),
     replacement: (_match, captures) => `${captures[0]}${genericLabel()}`,
   },
   {
@@ -89,6 +92,7 @@ const rules = [
     id: "SC013",
     category: "credential",
     pattern: /((?:^|\s)--(?:password|passwd|pwd|token|secret|api[-_]?key|apikey)\b(?:=|\s+))(["']?)([^\s"']+)(\2)/gim,
+    isValid: (_match, captures) => !isRedactionPlaceholderValue(captures[2]),
     replacement: (_match, captures) => `${captures[0]}${captures[1]}${genericLabel()}${captures[3]}`,
   },
   {

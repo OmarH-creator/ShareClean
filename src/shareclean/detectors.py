@@ -298,7 +298,7 @@ _CONNECTION_STRING_PATTERN = re.compile(
 )
 
 _BEARER_TOKEN_PATTERN = re.compile(
-    r"\bauthorization\s*[:=]\s*bearer\s+(?P<value>[^\s,;]+)",
+    r"\bauthorization\s*[:=]\s*bearer\s+(?P<value><[^>]+>|[^\s,;#}\]\"'()<>]+)",
     re.IGNORECASE,
 )
 
@@ -338,7 +338,7 @@ _KEY_VALUE_SECRET_PATTERN = re.compile(
     r"(?:"
     r"\"(?P<double_quoted_value>(?:\\.|[^\\\"\r\n])*)\""
     r"|'(?P<single_quoted_value>(?:\\.|[^\\'\r\n])*)'"
-    r"|(?P<bare_value>[^\s,;#}\]]+)"
+    r"|(?P<bare_value><[^>]+>|[^\s,;#}\]\"'()<>]+)"
     r")"
 )
 
@@ -348,7 +348,7 @@ _GENERIC_SECRET_KEY_VALUE_PATTERN = re.compile(
     r"(?:"
     r"\"(?P<double_quoted_value>(?:\\.|[^\\\"\r\n])*)\""
     r"|'(?P<single_quoted_value>(?:\\.|[^\\'\r\n])*)'"
-    r"|(?P<bare_value>[^\s,;#}\]]+)"
+    r"|(?P<bare_value><[^>]+>|[^\s,;#}\]\"'()<>]+)"
     r")"
 )
 
@@ -396,7 +396,7 @@ _WEBHOOK_URL_PATTERN = re.compile(
 _URL_QUERY_SECRET_PATTERN = re.compile(
     r"(?i)(?P<prefix>[?&](?:token|api[_-]?key|apikey|key|password|passwd|"
     r"pwd|secret|access[_-]?token|refresh[_-]?token|auth|signature|sig)="
-    r")(?P<value>[^&#\s]+)"
+    r")(?P<value><[^>]+>|[^&#\s,;}\]\"'()<>]+)"
 )
 
 _URL_USERINFO_PASSWORD_PATTERN = re.compile(
@@ -410,7 +410,7 @@ _COOKIE_SECRET_PATTERN = re.compile(
     r"(?im)(?P<prefix>(?:\b(?:Cookie|Set-Cookie)\s*:\s*|^|;\s*)"
     r"(?:sessionid|session[_-]?id|session|sid|auth[_-]?token|jwt|"
     r"csrf[_-]?token|csrftoken|remember[_-]?me)\s*=\s*)"
-    r"(?P<value>[^;\s,]+)"
+    r"(?P<value><[^>]+>|[^;\s,}\]\"'()<>]+)"
 )
 
 _CLI_SECRET_ARG_PATTERN = re.compile(
@@ -499,9 +499,25 @@ def _is_valid_private_ip(match: re.Match[str]) -> bool:
     return address.is_private
 
 
-_BARE_VALUE_TERMINATORS = frozenset({" ", "\t", "\r", "\n", ",", ";", "#", "}", "]"})
-_BASIC_AUTH_TERMINATORS = frozenset(
-    {" ", "\t", "\r", "\n", ",", ";", "#", "}", "]", "\"", "'", ")", ">"}
+_CONTEXTUAL_VALUE_TERMINATORS = frozenset(
+    {
+        " ",
+        "\t",
+        "\r",
+        "\n",
+        ",",
+        ";",
+        "#",
+        "&",
+        "}",
+        "]",
+        "\"",
+        "'",
+        ")",
+        ">",
+        "<",
+        "@",
+    }
 )
 _URL_USERINFO_PASSWORD_TERMINATORS = frozenset({"@"})
 
@@ -526,12 +542,54 @@ def _already_redacted_group_value(
     return text[value_end] in terminators
 
 
-def _already_redacted_bare_value(match: re.Match[str], replacement: str) -> bool:
-    return _already_redacted_group_value(
+def _already_redacted_any_group_value(
+    match: re.Match[str],
+    group_names: tuple[str, ...],
+    replacement: str,
+    terminators: frozenset[str] = _CONTEXTUAL_VALUE_TERMINATORS,
+) -> bool:
+    return any(
+        group_name in match.re.groupindex
+        and match.group(group_name) is not None
+        and _already_redacted_group_value(match, group_name, replacement, terminators)
+        for group_name in group_names
+    )
+
+
+def _already_redacted_secret_value(match: re.Match[str], replacement: str) -> bool:
+    return _already_redacted_any_group_value(
         match,
-        "bare_value",
+        ("double_quoted_value", "single_quoted_value", "bare_value"),
         replacement,
-        _BARE_VALUE_TERMINATORS,
+    )
+
+
+def _value_contains_redaction_label(
+    match: re.Match[str],
+    group_names: tuple[str, ...],
+    replacement: str,
+) -> bool:
+    if replacement == "":
+        return False
+
+    for group_name in group_names:
+        if group_name not in match.re.groupindex or match.group(group_name) is None:
+            continue
+        start, end = match.span(group_name)
+        search_end = min(len(match.string), end + len(replacement))
+        if replacement in match.string[start:search_end]:
+            return True
+    return False
+
+
+def _secret_value_contains_redaction_label(
+    match: re.Match[str],
+    replacement: str,
+) -> bool:
+    return _value_contains_redaction_label(
+        match,
+        ("double_quoted_value", "single_quoted_value", "bare_value"),
+        replacement,
     )
 
 
@@ -553,7 +611,10 @@ def _is_valid_key_value_secret(match: re.Match[str], replacement: str) -> bool:
     )
     if value == "":
         return False
-    if _already_redacted_bare_value(match, replacement):
+    if _already_redacted_secret_value(
+        match,
+        replacement,
+    ) or _secret_value_contains_redaction_label(match, replacement):
         return False
     key = match.group("key").strip("\"'").lower().replace("-", "_")
     if key == "authorization" and value.lower() in {"basic", "bearer"}:
@@ -610,7 +671,10 @@ def _is_valid_generic_key_secret(match: re.Match[str], replacement: str) -> bool
     )
     if value == "":
         return False
-    if _already_redacted_bare_value(match, replacement):
+    if _already_redacted_secret_value(
+        match,
+        replacement,
+    ) or _secret_value_contains_redaction_label(match, replacement):
         return False
     segments = _key_segments(match.group("key"))
     if any(segment in _GENERIC_SECRET_KEY_SINGLE_SEGMENTS for segment in segments):
@@ -662,6 +726,14 @@ def _connection_string_rule(redaction_label: str) -> Rule:
 
 
 def _bearer_token_rule(redaction_label: str) -> Rule:
+    def is_valid(match: re.Match[str]) -> bool:
+        return not _already_redacted_group_value(
+            match,
+            "value",
+            redaction_label,
+            _CONTEXTUAL_VALUE_TERMINATORS,
+        )
+
     return Rule(
         rule_id="SC002",
         name="Bearer token",
@@ -671,6 +743,7 @@ def _bearer_token_rule(redaction_label: str) -> Rule:
         replacement=redaction_label,
         specificity=80,
         redact_span=_group_span("value"),
+        is_valid=is_valid,
         prefilter_literals=_BEARER_TOKEN_HINTS,
     )
 
@@ -681,7 +754,7 @@ def _basic_auth_rule(redaction_label: str) -> Rule:
             match,
             "value",
             redaction_label,
-            _BASIC_AUTH_TERMINATORS,
+            _CONTEXTUAL_VALUE_TERMINATORS,
         )
 
     return Rule(
@@ -799,6 +872,14 @@ def _webhook_url_rule() -> Rule:
 
 
 def _url_query_secret_rule(redaction_label: str) -> Rule:
+    def is_valid(match: re.Match[str]) -> bool:
+        return not _already_redacted_group_value(
+            match,
+            "value",
+            redaction_label,
+            _CONTEXTUAL_VALUE_TERMINATORS,
+        )
+
     return Rule(
         rule_id="SC011",
         name="URL query secret",
@@ -808,11 +889,20 @@ def _url_query_secret_rule(redaction_label: str) -> Rule:
         replacement=redaction_label,
         specificity=75,
         redact_span=_group_span("value"),
+        is_valid=is_valid,
         prefilter_literals=_URL_QUERY_SECRET_HINTS,
     )
 
 
 def _cookie_secret_rule(redaction_label: str) -> Rule:
+    def is_valid(match: re.Match[str]) -> bool:
+        return not _already_redacted_group_value(
+            match,
+            "value",
+            redaction_label,
+            _CONTEXTUAL_VALUE_TERMINATORS,
+        )
+
     return Rule(
         rule_id="SC012",
         name="Cookie secret",
@@ -822,11 +912,19 @@ def _cookie_secret_rule(redaction_label: str) -> Rule:
         replacement=redaction_label,
         specificity=78,
         redact_span=_group_span("value"),
+        is_valid=is_valid,
         prefilter_literals=_COOKIE_SECRET_HINTS,
     )
 
 
 def _cli_secret_arg_rule(redaction_label: str) -> Rule:
+    def is_valid(match: re.Match[str]) -> bool:
+        return not _already_redacted_any_group_value(
+            match,
+            ("quoted_value", "bare_value"),
+            redaction_label,
+        )
+
     return Rule(
         rule_id="SC013",
         name="CLI secret argument",
@@ -836,11 +934,20 @@ def _cli_secret_arg_rule(redaction_label: str) -> Rule:
         replacement=redaction_label,
         specificity=65,
         redact_span=_first_group_span("quoted_value", "bare_value"),
+        is_valid=is_valid,
         prefilter_literals=_CLI_SECRET_ARG_HINTS,
     )
 
 
 def _xml_secret_element_rule(redaction_label: str) -> Rule:
+    def is_valid(match: re.Match[str]) -> bool:
+        return not _already_redacted_group_value(
+            match,
+            "value",
+            redaction_label,
+            frozenset({"<"}),
+        )
+
     return Rule(
         rule_id="SC014",
         name="XML secret element",
@@ -850,6 +957,7 @@ def _xml_secret_element_rule(redaction_label: str) -> Rule:
         replacement=redaction_label,
         specificity=68,
         redact_span=_group_span("value"),
+        is_valid=is_valid,
         prefilter_literals=_KEY_VALUE_SECRET_HINTS,
     )
 
@@ -869,6 +977,18 @@ def _saml_assertion_rule() -> Rule:
 
 
 def _container_secret_rule(redaction_label: str) -> Rule:
+    def is_valid(match: re.Match[str]) -> bool:
+        return not _already_redacted_any_group_value(
+            match,
+            (
+                "docker_value",
+                "kubectl_literal_value",
+                "kubectl_arg_value",
+                "kube_yaml_value",
+            ),
+            redaction_label,
+        )
+
     return Rule(
         rule_id="SC016",
         name="Docker or Kubernetes secret",
@@ -878,6 +998,7 @@ def _container_secret_rule(redaction_label: str) -> Rule:
         replacement=redaction_label,
         specificity=72,
         redact_span=_container_secret_span,
+        is_valid=is_valid,
         prefilter_literals=_CONTAINER_SECRET_HINTS,
     )
 

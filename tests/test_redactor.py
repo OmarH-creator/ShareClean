@@ -153,6 +153,56 @@ class TestSanitizeBasics(unittest.TestCase):
                 self.assertEqual(second.cleaned_text, first.cleaned_text)
                 self.assertEqual(second.findings, [])
 
+    def test_contextual_builtin_rules_are_idempotent(self) -> None:
+        cases = [
+            ("password=abc", "password={label}"),
+            ('password="abc"', 'password="{label}"'),
+            ("REDIS_PASSWORD=abc", "REDIS_PASSWORD={label}"),
+            (
+                'curl -H "Authorization: Bearer fake-token" https://api.example.com',
+                'curl -H "Authorization: Bearer {label}" https://api.example.com',
+            ),
+            ("Authorization: Bearer fake-token", "Authorization: Bearer {label}"),
+            (
+                "Authorization: Basic ZGVtbzpzZWNyZXQ=",
+                "Authorization: Basic {label}",
+            ),
+            (
+                'curl "https://example.com/path?token=fake-token" done',
+                'curl "https://example.com/path?token={label}" done',
+            ),
+            (
+                "https://example.com/path?token=fake-token",
+                "https://example.com/path?token={label}",
+            ),
+            (
+                'curl -H "Cookie: sessionid=fake-session" https://api.example.com',
+                'curl -H "Cookie: sessionid={label}" https://api.example.com',
+            ),
+            ("Cookie: sessionid=fake-session", "Cookie: sessionid={label}"),
+            ("--token fake-token", "--token {label}"),
+            ("<password>fake-secret</password>", "<password>{label}</password>"),
+            (
+                "postgresql://user:password@host/db",
+                "postgresql://user:{label}@host/db",
+            ),
+            ("https://user:password@host/path", "https://user:{label}@host/path"),
+        ]
+        for redaction_label in ("[REDACTED]", "<SECRET>"):
+            rules = get_rules(redaction_label=redaction_label)
+            for original, expected_template in cases:
+                with self.subTest(original=original, redaction_label=redaction_label):
+                    expected_cleaned = expected_template.replace(
+                        "{label}",
+                        redaction_label,
+                    )
+                    first = sanitize(original, rules)
+                    second = sanitize(first.cleaned_text, rules)
+                    self.assertEqual(first.cleaned_text, expected_cleaned)
+                    self.assertGreater(len(first.findings), 0)
+                    self.assertEqual(second.cleaned_text, first.cleaned_text)
+                    self.assertEqual(second.findings, [])
+
 
 class TestFindingMetadata(unittest.TestCase):
     def test_key_value_finding_metadata(self) -> None:

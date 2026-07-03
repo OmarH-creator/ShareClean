@@ -6,6 +6,13 @@ This project follows a simple release format inspired by Keep a Changelog and us
 
 ## Unreleased
 
+## 0.3.10 - 2026-07-04
+
+### Fixed
+
+- Preserved shell and structured-text wrappers around Bearer, URL query, cookie, and key-value secret redactions.
+- Added built-in idempotency guards so re-running ShareClean on its own cleaned output does not create repeat findings for contextual secret rules.
+
 ## 0.3.9 - 2026-07-04
 
 ### Fixed
