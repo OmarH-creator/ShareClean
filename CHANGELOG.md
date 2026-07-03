@@ -6,6 +6,12 @@ This project follows a simple release format inspired by Keep a Changelog and us
 
 ## Unreleased
 
+## 0.3.7 - 2026-07-04
+
+### Fixed
+
+- Added generic URL userinfo redaction for `scheme://user:password@host` URLs and kept it idempotent on repeated runs.
+
 ## 0.3.6 - 2026-07-04
 
 ### Fixed

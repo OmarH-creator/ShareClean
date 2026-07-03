@@ -42,6 +42,7 @@ class TestStableRuleMetadata(unittest.TestCase):
         self.assertIn(("SC017", "pii_phone", "medium"), metadata)
         self.assertIn(("SC018", "pii_hardware", "low"), metadata)
         self.assertIn(("SC019", "credential", "high"), metadata)
+        self.assertIn(("SC020", "credential", "high"), metadata)
 
     def test_email_rule_can_be_disabled(self) -> None:
         ids = [rule.rule_id for rule in get_rules(redact_email=False)]
@@ -176,6 +177,13 @@ class TestDetectorRedaction(unittest.TestCase):
         self.assertEqual(
             _sanitize_with_rule("SC004", text),
             "jdbc:mysql://admin:[REDACTED]@db.example.com/app",
+        )
+
+    def test_generic_url_userinfo_password_redacted(self) -> None:
+        text = "https://user:password@host/path"
+        self.assertEqual(
+            _sanitize_with_rule("SC020", text),
+            "https://user:[REDACTED]@host/path",
         )
 
     def test_email_redacted(self) -> None:

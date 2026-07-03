@@ -27,11 +27,12 @@ Do not renumber or casually repurpose existing IDs. Add a new ID when a detector
 | `SC017` | Phone number | `pii_phone` | `medium` | No | `[PHONE REDACTED]` |
 | `SC018` | MAC address | `pii_hardware` | `low` | No | `[MAC REDACTED]` |
 | `SC019` | Generic sensitive key-value | `credential` | `high` | Yes | Generic redaction label |
+| `SC020` | URL userinfo password | `credential` | `high` | Yes | Generic redaction label |
 | `CUSTOM###` | User custom regex | `custom` | `high` | Configured by user | Generic redaction label or configured replacement |
 
 The generic redaction label defaults to `[REDACTED]` and can be changed with `--redaction-label TEXT` or config.
 
-`SC001` recognizes curated JSON, YAML, TOML, INI, and environment-style secret assignments and redacts only the value span where possible. `SC019` is a fallback for assigned values whose key names contain secret-bearing segments such as `password`, `token`, `api_key`, or `client_secret`, including dotted and camelCase keys. `SC004` redacts only the credential component in supported database, cache, JDBC, and SMTP-style URLs. `SC007` covers private IPv4 and IPv6 addresses when private-IP redaction is enabled.
+`SC001` recognizes curated JSON, YAML, TOML, INI, and environment-style secret assignments and redacts only the value span where possible. `SC019` is a fallback for assigned values whose key names contain secret-bearing segments such as `password`, `token`, `api_key`, or `client_secret`, including dotted and camelCase keys. `SC004` redacts only the credential component in supported database, cache, JDBC, and SMTP-style URLs, while `SC020` handles generic `scheme://user:password@host` URLs. `SC007` covers private IPv4 and IPv6 addresses when private-IP redaction is enabled.
 
 Custom regex rules redact the whole match by default. If the regex defines a named capture group called `value`, ShareClean redacts only that group.
 

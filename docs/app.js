@@ -1,6 +1,7 @@
 const samples = {
   apiLog: `2026-07-01 INFO  Loading /home/fakeuser/app/config.yml
 2026-07-01 DEBUG DATABASE_URL=postgresql://app:fake-db-password@db.example.com/shareclean
+2026-07-01 DEBUG mirror=https://user:fake-mirror-pass@mirror.example.com/download
 2026-07-01 DEBUG api_key=fake-api-key-12345
 2026-07-01 INFO  Contact user@example.com for support
 2026-07-01 DEBUG Authorization: Bearer fake-bearer-token-xyz
@@ -36,7 +37,15 @@ const rules = [
     id: "SC004",
     category: "connection_string",
     pattern: /\b((?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis(?:s)?|rediss|mssql|sqlserver|oracle|smtp(?:s)?|jdbc:(?:postgresql|mysql|mariadb|sqlserver|oracle|redis)):\/\/[^:@/\s]*:)([^@\s]+)(@[^,\s]+)/gi,
+    isValid: (_match, captures) => !isRedactionPlaceholderValue(captures[1]),
     replacement: (_match, captures) => `${captures[0]}${genericLabel()}${captures[2]}`,
+  },
+  {
+    id: "SC020",
+    category: "credential",
+    pattern: /\b(([a-z][a-z0-9+.-]*:\/\/[^:@/\s?#]+:)([^@/\s?#]+)(@[^/\s?#]+))/gi,
+    isValid: (_match, captures) => !isRedactionPlaceholderValue(captures[3]),
+    replacement: (_match, captures) => `${captures[2]}${genericLabel()}${captures[4]}`,
   },
   {
     id: "SC009",

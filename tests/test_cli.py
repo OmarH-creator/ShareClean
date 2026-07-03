@@ -52,7 +52,7 @@ class TestVersionFlag(unittest.TestCase):
             with self.assertRaises(SystemExit) as ctx:
                 main()
         self.assertEqual(ctx.exception.code, 0)
-        self.assertIn("shareclean 0.3.6", stdout.getvalue())
+        self.assertIn("shareclean 0.3.7", stdout.getvalue())
         self.assertEqual(stderr.getvalue(), "")
 
 
@@ -342,6 +342,14 @@ class TestCheckMode(unittest.TestCase):
         path = _write_tempfile("REDIS_PASSWORD=redispass\n")
         try:
             code, _out, _err = run_cli("--check", "--fail-on", "rule:SC019", path)
+            self.assertEqual(code, 1)
+        finally:
+            os.unlink(path)
+
+    def test_fail_on_generic_url_userinfo_rule(self) -> None:
+        path = _write_tempfile("https://user:password@host/path\n")
+        try:
+            code, _out, _err = run_cli("--check", "--fail-on", "rule:SC020", path)
             self.assertEqual(code, 1)
         finally:
             os.unlink(path)

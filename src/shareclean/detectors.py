@@ -40,6 +40,7 @@ def _hints(*values: str) -> tuple[str, ...]:
 
 _PEM_PRIVATE_KEY_HINTS = _hints("-----begin", "private key", "-----end")
 _CONNECTION_STRING_HINTS = _hints("://")
+_URL_USERINFO_HINTS = _hints("://")
 _BEARER_TOKEN_HINTS = _hints("authorization", "bearer")
 _KEY_VALUE_SECRET_HINTS = _hints(
     "authorization",
@@ -392,6 +393,13 @@ _URL_QUERY_SECRET_PATTERN = re.compile(
     r")(?P<value>[^&#\s]+)"
 )
 
+_URL_USERINFO_PASSWORD_PATTERN = re.compile(
+    r"(?i)(?P<scheme>\b[a-z][a-z0-9+.-]*://)"
+    r"(?P<userinfo>[^:@/\s?#]+)"
+    r":(?P<password>[^@/\s?#]+)"
+    r"@(?P<host>[^/\s?#]+)"
+)
+
 _COOKIE_SECRET_PATTERN = re.compile(
     r"(?im)(?P<prefix>(?:\b(?:Cookie|Set-Cookie)\s*:\s*|^|;\s*)"
     r"(?:sessionid|session[_-]?id|session|sid|auth[_-]?token|jwt|"
@@ -486,21 +494,45 @@ def _is_valid_private_ip(match: re.Match[str]) -> bool:
 
 
 _BARE_VALUE_TERMINATORS = frozenset({" ", "\t", "\r", "\n", ",", ";", "#", "}", "]"})
+_URL_USERINFO_PASSWORD_TERMINATORS = frozenset({"@"})
 
 
-def _already_redacted_bare_value(match: re.Match[str], replacement: str) -> bool:
-    bare_value = match.group("bare_value")
-    if bare_value is None or replacement == "":
+def _already_redacted_group_value(
+    match: re.Match[str],
+    group_name: str,
+    replacement: str,
+    terminators: frozenset[str],
+) -> bool:
+    group_value = match.group(group_name)
+    if group_value is None or replacement == "":
         return False
 
-    value_start = match.start("bare_value")
+    value_start = match.start(group_name)
     value_end = value_start + len(replacement)
     text = match.string
     if value_end > len(text) or text[value_start:value_end] != replacement:
         return False
     if value_end == len(text):
         return True
-    return text[value_end] in _BARE_VALUE_TERMINATORS
+    return text[value_end] in terminators
+
+
+def _already_redacted_bare_value(match: re.Match[str], replacement: str) -> bool:
+    return _already_redacted_group_value(
+        match,
+        "bare_value",
+        replacement,
+        _BARE_VALUE_TERMINATORS,
+    )
+
+
+def _already_redacted_url_password(match: re.Match[str], replacement: str) -> bool:
+    return _already_redacted_group_value(
+        match,
+        "password",
+        replacement,
+        _URL_USERINFO_PASSWORD_TERMINATORS,
+    )
 
 
 def _is_valid_key_value_secret(match: re.Match[str], replacement: str) -> bool:
@@ -603,6 +635,9 @@ def _private_key_rule() -> Rule:
 
 
 def _connection_string_rule(redaction_label: str) -> Rule:
+    def is_valid(match: re.Match[str]) -> bool:
+        return not _already_redacted_url_password(match, redaction_label)
+
     return Rule(
         rule_id="SC004",
         name="Connection-string password",
@@ -612,6 +647,7 @@ def _connection_string_rule(redaction_label: str) -> Rule:
         replacement=redaction_label,
         specificity=90,
         redact_span=_group_span("password"),
+        is_valid=is_valid,
         prefilter_literals=_CONNECTION_STRING_HINTS,
     )
 
@@ -661,6 +697,24 @@ def _key_value_secret_rule(redaction_label: str) -> Rule:
         ),
         is_valid=is_valid,
         prefilter_literals=_KEY_VALUE_SECRET_HINTS,
+    )
+
+
+def _url_userinfo_secret_rule(redaction_label: str) -> Rule:
+    def is_valid(match: re.Match[str]) -> bool:
+        return not _already_redacted_url_password(match, redaction_label)
+
+    return Rule(
+        rule_id="SC020",
+        name="URL userinfo password",
+        category="credential",
+        severity="high",
+        pattern=_URL_USERINFO_PASSWORD_PATTERN,
+        replacement=redaction_label,
+        specificity=59,
+        redact_span=_group_span("password"),
+        is_valid=is_valid,
+        prefilter_literals=_URL_USERINFO_HINTS,
     )
 
 
@@ -1004,6 +1058,7 @@ def get_rules(
         _private_key_rule(),
         _saml_assertion_rule(),
         _connection_string_rule(redaction_label),
+        _url_userinfo_secret_rule(redaction_label),
         _webhook_url_rule(),
         _provider_token_rule(redaction_label),
         _bearer_token_rule(redaction_label),

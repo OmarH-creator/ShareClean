@@ -34,15 +34,57 @@ class TestSanitizeBasics(unittest.TestCase):
         self.assertEqual(result.replacement_count, 6)
 
     def test_bare_key_value_redaction_is_idempotent(self) -> None:
+        first = sanitize("password=abc", get_rules())
+        second = sanitize(first.cleaned_text, get_rules())
+        self.assertEqual(first.cleaned_text, "password=[REDACTED]")
+        self.assertEqual([finding.rule_id for finding in first.findings], ["SC001"])
+        self.assertEqual(second.cleaned_text, first.cleaned_text)
+        self.assertEqual(second.findings, [])
+
+        first = sanitize("REDIS_PASSWORD=abc", get_rules())
+        second = sanitize(first.cleaned_text, get_rules())
+        self.assertEqual(first.cleaned_text, "REDIS_PASSWORD=[REDACTED]")
+        self.assertEqual([finding.rule_id for finding in first.findings], ["SC019"])
+        self.assertEqual(second.cleaned_text, first.cleaned_text)
+        self.assertEqual(second.findings, [])
+
+        rules = get_rules(redaction_label="<SECRET>")
+        first = sanitize("REDIS_PASSWORD=abc", rules)
+        second = sanitize(first.cleaned_text, rules)
+        self.assertEqual(first.cleaned_text, "REDIS_PASSWORD=<SECRET>")
+        self.assertEqual([finding.rule_id for finding in first.findings], ["SC019"])
+        self.assertEqual(second.cleaned_text, first.cleaned_text)
+        self.assertEqual(second.findings, [])
+
+    def test_url_userinfo_redaction_is_idempotent(self) -> None:
         cases = [
-            ("password=abc", "SC001"),
-            ("REDIS_PASSWORD=abc", "SC019"),
+            (
+                "postgresql://admin:fake-pass@db.example.com:5432/mydb",
+                "postgresql://admin:[REDACTED]@db.example.com:5432/mydb",
+                "SC004",
+                get_rules(),
+                "[REDACTED]",
+            ),
+            (
+                "https://user:password@host/path",
+                "https://user:[REDACTED]@host/path",
+                "SC020",
+                get_rules(),
+                "[REDACTED]",
+            ),
+            (
+                "https://user:password@host/path",
+                "https://user:<SECRET>@host/path",
+                "SC020",
+                get_rules(redaction_label="<SECRET>"),
+                "<SECRET>",
+            ),
         ]
-        for original, expected_rule_id in cases:
-            with self.subTest(original=original):
-                first = sanitize(original, get_rules())
-                second = sanitize(first.cleaned_text, get_rules())
-                self.assertEqual(first.cleaned_text, "password=[REDACTED]" if original == "password=abc" else "REDIS_PASSWORD=[REDACTED]")
+        for original, expected_cleaned, expected_rule_id, rules, redaction_label in cases:
+            with self.subTest(original=original, redaction_label=redaction_label):
+                first = sanitize(original, rules)
+                second = sanitize(first.cleaned_text, rules)
+                self.assertEqual(first.cleaned_text, expected_cleaned)
                 self.assertEqual([finding.rule_id for finding in first.findings], [expected_rule_id])
                 self.assertEqual(second.cleaned_text, first.cleaned_text)
                 self.assertEqual(second.findings, [])
