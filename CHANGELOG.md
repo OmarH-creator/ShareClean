@@ -6,6 +6,14 @@ This project follows a simple release format inspired by Keep a Changelog and us
 
 ## Unreleased
 
+## 0.3.11 - 2026-07-04
+
+### Fixed
+
+- Redacted full key-value secrets even when the live value contains the active redaction label as a substring.
+- Preserved punctuation wrappers around bare CLI secret arguments.
+- Made browser demo placeholder checks require the exact configured label.
+
 ## 0.3.10 - 2026-07-04
 
 ### Fixed

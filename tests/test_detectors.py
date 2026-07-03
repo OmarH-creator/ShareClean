@@ -75,6 +75,11 @@ class TestDetectorRedaction(unittest.TestCase):
             "password=[REDACTED]",
         )
 
+    def test_key_value_secret_redacts_real_value_containing_label(self) -> None:
+        result = sanitize("password=real[REDACTED]still-secret", get_rules())
+        self.assertEqual(result.cleaned_text, "password=[REDACTED]")
+        self.assertEqual([finding.rule_id for finding in result.findings], ["SC001"])
+
     def test_key_value_custom_label(self) -> None:
         self.assertEqual(
             _sanitize_with_rule(
@@ -332,6 +337,19 @@ class TestDetectorRedaction(unittest.TestCase):
             _sanitize_with_rule("SC013", "--password fake-cli-password --verbose"),
             "--password [REDACTED] --verbose",
         )
+
+    def test_cli_secret_argument_preserves_bare_punctuation_wrappers(self) -> None:
+        cases = {
+            "--token fake-token)": "--token [REDACTED])",
+            "--token fake-token]": "--token [REDACTED]]",
+            "--token fake-token}": "--token [REDACTED]}",
+            "--token fake-token, next": "--token [REDACTED], next",
+            "--token fake-token; next": "--token [REDACTED]; next",
+            "--token fake-token>": "--token [REDACTED]>",
+        }
+        for original, expected in cases.items():
+            with self.subTest(original=original):
+                self.assertEqual(_sanitize_with_rule("SC013", original), expected)
 
     def test_common_ids_and_hashes_are_not_redacted(self) -> None:
         text = "\n".join(

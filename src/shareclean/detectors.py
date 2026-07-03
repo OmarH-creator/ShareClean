@@ -282,6 +282,17 @@ def _value_or_full_span(match: re.Match[str]) -> tuple[int, int]:
 # Compiled patterns
 # ---------------------------------------------------------------------------
 
+_CONTEXTUAL_VALUE_CHAR = r"[^\s,;#&}\]\"'()<>]"
+_CONTEXTUAL_BARE_VALUE = (
+    r"(?:<[^>]+>|(?:"
+    rf"{_CONTEXTUAL_VALUE_CHAR}"
+    rf"|\](?={_CONTEXTUAL_VALUE_CHAR})"
+    rf"|\}}(?={_CONTEXTUAL_VALUE_CHAR})"
+    rf"|\)(?={_CONTEXTUAL_VALUE_CHAR})"
+    rf"|>(?={_CONTEXTUAL_VALUE_CHAR})"
+    r")+)"
+)
+
 _PEM_PRIVATE_KEY_PATTERN = re.compile(
     r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?"
     r"-----END [A-Z0-9 ]*PRIVATE KEY-----"
@@ -298,12 +309,12 @@ _CONNECTION_STRING_PATTERN = re.compile(
 )
 
 _BEARER_TOKEN_PATTERN = re.compile(
-    r"\bauthorization\s*[:=]\s*bearer\s+(?P<value><[^>]+>|[^\s,;#}\]\"'()<>]+)",
+    rf"\bauthorization\s*[:=]\s*bearer\s+(?P<value>{_CONTEXTUAL_BARE_VALUE})",
     re.IGNORECASE,
 )
 
 _BASIC_AUTH_PATTERN = re.compile(
-    r"\bauthorization\s*[:=]\s*basic\s+(?P<value><[^>]+>|[^\s,;#}\]\"'()<>]+)",
+    rf"\bauthorization\s*[:=]\s*basic\s+(?P<value>{_CONTEXTUAL_BARE_VALUE})",
     re.IGNORECASE,
 )
 
@@ -338,7 +349,7 @@ _KEY_VALUE_SECRET_PATTERN = re.compile(
     r"(?:"
     r"\"(?P<double_quoted_value>(?:\\.|[^\\\"\r\n])*)\""
     r"|'(?P<single_quoted_value>(?:\\.|[^\\'\r\n])*)'"
-    r"|(?P<bare_value><[^>]+>|[^\s,;#}\]\"'()<>]+)"
+    rf"|(?P<bare_value>{_CONTEXTUAL_BARE_VALUE})"
     r")"
 )
 
@@ -348,7 +359,7 @@ _GENERIC_SECRET_KEY_VALUE_PATTERN = re.compile(
     r"(?:"
     r"\"(?P<double_quoted_value>(?:\\.|[^\\\"\r\n])*)\""
     r"|'(?P<single_quoted_value>(?:\\.|[^\\'\r\n])*)'"
-    r"|(?P<bare_value><[^>]+>|[^\s,;#}\]\"'()<>]+)"
+    rf"|(?P<bare_value>{_CONTEXTUAL_BARE_VALUE})"
     r")"
 )
 
@@ -396,7 +407,7 @@ _WEBHOOK_URL_PATTERN = re.compile(
 _URL_QUERY_SECRET_PATTERN = re.compile(
     r"(?i)(?P<prefix>[?&](?:token|api[_-]?key|apikey|key|password|passwd|"
     r"pwd|secret|access[_-]?token|refresh[_-]?token|auth|signature|sig)="
-    r")(?P<value><[^>]+>|[^&#\s,;}\]\"'()<>]+)"
+    rf")(?P<value>{_CONTEXTUAL_BARE_VALUE})"
 )
 
 _URL_USERINFO_PASSWORD_PATTERN = re.compile(
@@ -410,7 +421,7 @@ _COOKIE_SECRET_PATTERN = re.compile(
     r"(?im)(?P<prefix>(?:\b(?:Cookie|Set-Cookie)\s*:\s*|^|;\s*)"
     r"(?:sessionid|session[_-]?id|session|sid|auth[_-]?token|jwt|"
     r"csrf[_-]?token|csrftoken|remember[_-]?me)\s*=\s*)"
-    r"(?P<value><[^>]+>|[^;\s,}\]\"'()<>]+)"
+    rf"(?P<value>{_CONTEXTUAL_BARE_VALUE})"
 )
 
 _CLI_SECRET_ARG_PATTERN = re.compile(
@@ -418,7 +429,7 @@ _CLI_SECRET_ARG_PATTERN = re.compile(
     r"api[-_]?key|apikey)\b(?:=|\s+))"
     r"(?:"
     r"(?P<quote>[\"'])(?P<quoted_value>(?:\\.|[^\\\"'\r\n])*)(?P=quote)"
-    r"|(?P<bare_value>[^\s\"']+)"
+    rf"|(?P<bare_value>{_CONTEXTUAL_BARE_VALUE})"
     r")"
 )
 
@@ -564,35 +575,6 @@ def _already_redacted_secret_value(match: re.Match[str], replacement: str) -> bo
     )
 
 
-def _value_contains_redaction_label(
-    match: re.Match[str],
-    group_names: tuple[str, ...],
-    replacement: str,
-) -> bool:
-    if replacement == "":
-        return False
-
-    for group_name in group_names:
-        if group_name not in match.re.groupindex or match.group(group_name) is None:
-            continue
-        start, end = match.span(group_name)
-        search_end = min(len(match.string), end + len(replacement))
-        if replacement in match.string[start:search_end]:
-            return True
-    return False
-
-
-def _secret_value_contains_redaction_label(
-    match: re.Match[str],
-    replacement: str,
-) -> bool:
-    return _value_contains_redaction_label(
-        match,
-        ("double_quoted_value", "single_quoted_value", "bare_value"),
-        replacement,
-    )
-
-
 def _already_redacted_url_password(match: re.Match[str], replacement: str) -> bool:
     return _already_redacted_group_value(
         match,
@@ -600,6 +582,37 @@ def _already_redacted_url_password(match: re.Match[str], replacement: str) -> bo
         replacement,
         _URL_USERINFO_PASSWORD_TERMINATORS,
     )
+
+
+_COOKIE_SECRET_PAIR_PREFIX = re.compile(
+    r"(?i)(?:sessionid|session[_-]?id|session|sid|auth[_-]?token|jwt|"
+    r"csrf[_-]?token|csrftoken|remember[_-]?me)\s*=\s*"
+)
+
+
+def _already_redacted_cookie_header_value(
+    match: re.Match[str],
+    replacement: str,
+) -> bool:
+    if "bare_value" not in match.re.groupindex or match.group("bare_value") is None:
+        return False
+
+    key = match.group("key").strip("\"'").lower().replace("-", "_")
+    if key not in {"cookie", "set_cookie"}:
+        return False
+
+    pair_prefix = _COOKIE_SECRET_PAIR_PREFIX.match(match.string, match.start("bare_value"))
+    if pair_prefix is None:
+        return False
+
+    value_start = pair_prefix.end()
+    value_end = value_start + len(replacement)
+    text = match.string
+    if value_end > len(text) or text[value_start:value_end] != replacement:
+        return False
+    if value_end == len(text):
+        return True
+    return text[value_end] in _CONTEXTUAL_VALUE_TERMINATORS
 
 
 def _is_valid_key_value_secret(match: re.Match[str], replacement: str) -> bool:
@@ -611,10 +624,9 @@ def _is_valid_key_value_secret(match: re.Match[str], replacement: str) -> bool:
     )
     if value == "":
         return False
-    if _already_redacted_secret_value(
-        match,
-        replacement,
-    ) or _secret_value_contains_redaction_label(match, replacement):
+    if _already_redacted_secret_value(match, replacement):
+        return False
+    if _already_redacted_cookie_header_value(match, replacement):
         return False
     key = match.group("key").strip("\"'").lower().replace("-", "_")
     if key == "authorization" and value.lower() in {"basic", "bearer"}:
@@ -671,10 +683,9 @@ def _is_valid_generic_key_secret(match: re.Match[str], replacement: str) -> bool
     )
     if value == "":
         return False
-    if _already_redacted_secret_value(
-        match,
-        replacement,
-    ) or _secret_value_contains_redaction_label(match, replacement):
+    if _already_redacted_secret_value(match, replacement):
+        return False
+    if _already_redacted_cookie_header_value(match, replacement):
         return False
     segments = _key_segments(match.group("key"))
     if any(segment in _GENERIC_SECRET_KEY_SINGLE_SEGMENTS for segment in segments):

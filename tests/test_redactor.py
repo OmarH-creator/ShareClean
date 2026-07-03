@@ -181,6 +181,12 @@ class TestSanitizeBasics(unittest.TestCase):
             ),
             ("Cookie: sessionid=fake-session", "Cookie: sessionid={label}"),
             ("--token fake-token", "--token {label}"),
+            ("--token fake-token)", "--token {label})"),
+            ("--token fake-token]", "--token {label}]"),
+            ("--token fake-token}", "--token {label}}"),
+            ("--token fake-token, next", "--token {label}, next"),
+            ("--token fake-token; next", "--token {label}; next"),
+            ("--token fake-token>", "--token {label}>"),
             ("<password>fake-secret</password>", "<password>{label}</password>"),
             (
                 "postgresql://user:password@host/db",
