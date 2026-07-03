@@ -303,7 +303,7 @@ _BEARER_TOKEN_PATTERN = re.compile(
 )
 
 _BASIC_AUTH_PATTERN = re.compile(
-    r"\bauthorization\s*[:=]\s*basic\s+(?P<value>[^\s,;#}\]]+)",
+    r"\bauthorization\s*[:=]\s*basic\s+(?P<value><[^>]+>|[^\s,;#}\]\"'()<>]+)",
     re.IGNORECASE,
 )
 
@@ -500,6 +500,9 @@ def _is_valid_private_ip(match: re.Match[str]) -> bool:
 
 
 _BARE_VALUE_TERMINATORS = frozenset({" ", "\t", "\r", "\n", ",", ";", "#", "}", "]"})
+_BASIC_AUTH_TERMINATORS = frozenset(
+    {" ", "\t", "\r", "\n", ",", ";", "#", "}", "]", "\"", "'", ")", ">"}
+)
 _URL_USERINFO_PASSWORD_TERMINATORS = frozenset({"@"})
 
 
@@ -678,7 +681,7 @@ def _basic_auth_rule(redaction_label: str) -> Rule:
             match,
             "value",
             redaction_label,
-            _BARE_VALUE_TERMINATORS,
+            _BASIC_AUTH_TERMINATORS,
         )
 
     return Rule(

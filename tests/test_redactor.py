@@ -90,12 +90,68 @@ class TestSanitizeBasics(unittest.TestCase):
                 self.assertEqual(second.findings, [])
 
     def test_basic_auth_redaction_is_idempotent(self) -> None:
-        first = sanitize("Authorization: Basic ZGVtbzpzZWNyZXQ=", get_rules())
-        second = sanitize(first.cleaned_text, get_rules())
-        self.assertEqual(first.cleaned_text, "Authorization: Basic [REDACTED]")
-        self.assertEqual([finding.rule_id for finding in first.findings], ["SC021"])
-        self.assertEqual(second.cleaned_text, first.cleaned_text)
-        self.assertEqual(second.findings, [])
+        cases = [
+            (
+                'curl -H "Authorization: Basic ZGVtbzpzZWNyZXQ=" https://example.com',
+                'curl -H "Authorization: Basic [REDACTED]" https://example.com',
+                get_rules(),
+                "[REDACTED]",
+                ["SC021"],
+            ),
+            (
+                "curl -H 'Authorization: Basic ZGVtbzpzZWNyZXQ=' https://example.com",
+                "curl -H 'Authorization: Basic [REDACTED]' https://example.com",
+                get_rules(),
+                "[REDACTED]",
+                ["SC021"],
+            ),
+            (
+                "Authorization: BASIC ZGVtbzpzZWNyZXQ=",
+                "Authorization: BASIC [REDACTED]",
+                get_rules(),
+                "[REDACTED]",
+                ["SC021"],
+            ),
+            (
+                "Authorization: Basic",
+                "Authorization: Basic",
+                get_rules(),
+                "[REDACTED]",
+                [],
+            ),
+            (
+                "Authorization: Basic ZGVtbzpzZWNyZXQ=",
+                "Authorization: Basic <SECRET>",
+                get_rules(redaction_label="<SECRET>"),
+                "<SECRET>",
+                ["SC021"],
+            ),
+            (
+                "Authorization: Basic ZGVtbzpzZWNyZXQ=)",
+                "Authorization: Basic [REDACTED])",
+                get_rules(),
+                "[REDACTED]",
+                ["SC021"],
+            ),
+            (
+                "Authorization: Basic ZGVtbzpzZWNyZXQ=>",
+                "Authorization: Basic [REDACTED]>",
+                get_rules(),
+                "[REDACTED]",
+                ["SC021"],
+            ),
+        ]
+        for original, expected_cleaned, rules, redaction_label, expected_rule_ids in cases:
+            with self.subTest(original=original, redaction_label=redaction_label):
+                first = sanitize(original, rules)
+                second = sanitize(first.cleaned_text, rules)
+                self.assertEqual(first.cleaned_text, expected_cleaned)
+                self.assertEqual(
+                    [finding.rule_id for finding in first.findings],
+                    expected_rule_ids,
+                )
+                self.assertEqual(second.cleaned_text, first.cleaned_text)
+                self.assertEqual(second.findings, [])
 
 
 class TestFindingMetadata(unittest.TestCase):

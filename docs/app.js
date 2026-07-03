@@ -63,7 +63,7 @@ const rules = [
   {
     id: "SC021",
     category: "credential",
-    pattern: /(\bauthorization\s*[:=]\s*basic\s+)([^\s,;#}\]]+)/gi,
+    pattern: /(\bauthorization\s*[:=]\s*basic\s+)(<[^>]+>|[^\s,;#}\]"'()<>]+)/gi,
     isValid: (_match, captures) => !isRedactionPlaceholderValue(captures[1]),
     replacement: (_match, captures) => `${captures[0]}${genericLabel()}`,
   },

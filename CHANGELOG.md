@@ -6,6 +6,12 @@ This project follows a simple release format inspired by Keep a Changelog and us
 
 ## Unreleased
 
+## 0.3.9 - 2026-07-04
+
+### Fixed
+
+- Preserved wrapping quotes and punctuation around HTTP Basic auth headers while still redacting the credential value.
+
 ## 0.3.8 - 2026-07-04
 
 ### Added
