@@ -6,6 +6,11 @@ This project follows a simple release format inspired by Keep a Changelog and us
 
 ## Unreleased
 
+### Added
+
+- Added optional explain-mode report payloads for built-in and custom regex findings, including safe rule metadata and human-readable reasons.
+- Extended custom regex configuration with optional `category`, `severity`, and `description` metadata.
+
 ## 0.3.4 - 2026-07-03
 
 ### Changed

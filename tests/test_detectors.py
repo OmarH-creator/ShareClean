@@ -411,6 +411,30 @@ class TestCustomRegexRules(unittest.TestCase):
         result = sanitize("tenant=fake-tenant-123", rules)
         self.assertEqual(result.cleaned_text, "tenant=[REDACTED]")
 
+    def test_add_custom_regex_supports_explain_metadata(self) -> None:
+        rules = add_custom_regex(
+            [],
+            r"tenant=(?P<value>[a-z0-9-]+)",
+            name="Tenant ID",
+            category="credential",
+            severity="critical",
+            description="Internal tenant identifiers should not be shared.",
+        )
+        result = sanitize("tenant=fake-tenant-123", rules)
+        finding = result.findings[0]
+        self.assertEqual(finding.category, "credential")
+        self.assertEqual(finding.severity, "critical")
+        self.assertEqual(finding.explain["rule_name"], "Tenant ID")
+        self.assertEqual(finding.explain["source"], "custom")
+        self.assertEqual(
+            finding.explain["reason"],
+            "Internal tenant identifiers should not be shared.",
+        )
+
+    def test_add_custom_regex_rejects_invalid_category(self) -> None:
+        with self.assertRaises(ValueError):
+            add_custom_regex([], r"EMP-\d{6}", category="nope")
+
 
 if __name__ == "__main__":
     unittest.main()

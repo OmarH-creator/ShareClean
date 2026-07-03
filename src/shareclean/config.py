@@ -8,7 +8,11 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from shareclean.detectors import DEFAULT_REDACTION_LABEL
+from shareclean.detectors import (
+    DEFAULT_REDACTION_LABEL,
+    VALID_CATEGORIES,
+    VALID_SEVERITIES,
+)
 
 try:  # pragma: no cover - exercised on Python 3.11+
     import tomllib
@@ -222,7 +226,9 @@ def _validate_custom_patterns(
     for index, item in enumerate(value, 1):
         if not isinstance(item, dict):
             raise _value_error(path, f"custom_patterns[{index}] must be a table")
-        unknown = sorted(set(item) - {"name", "pattern", "replacement", "flags"})
+        unknown = sorted(
+            set(item) - {"name", "pattern", "replacement", "flags", "category", "severity", "description"}
+        )
         if unknown:
             raise _value_error(
                 path,
@@ -233,6 +239,9 @@ def _validate_custom_patterns(
         pattern = item.get("pattern")
         replacement = item.get("replacement")
         flags = _validate_custom_flags(path, item.get("flags"))
+        category = item.get("category")
+        severity = item.get("severity")
+        description = item.get("description")
 
         if not isinstance(name, str) or not name:
             raise _value_error(path, f"custom_patterns[{index}].name must be a string")
@@ -249,6 +258,38 @@ def _validate_custom_patterns(
         pattern_config = {"name": name, "pattern": pattern, "flags": flags}
         if replacement is not None:
             pattern_config["replacement"] = _validate_label(path, replacement)
+        if category is not None:
+            if not isinstance(category, str) or not category:
+                raise _value_error(
+                    path,
+                    f"custom_patterns[{index}].category must be a non-empty string",
+                )
+            if category not in VALID_CATEGORIES:
+                raise _value_error(
+                    path,
+                    f"custom_patterns[{index}].category must be one of: "
+                    + ", ".join(sorted(VALID_CATEGORIES)),
+                )
+            pattern_config["category"] = category
+        if severity is not None:
+            if not isinstance(severity, str) or not severity:
+                raise _value_error(
+                    path,
+                    f"custom_patterns[{index}].severity must be a non-empty string",
+                )
+            if severity not in VALID_SEVERITIES:
+                raise _value_error(
+                    path,
+                    f"custom_patterns[{index}].severity must be one of: "
+                    + ", ".join(VALID_SEVERITIES),
+                )
+            pattern_config["severity"] = severity
+        if description is not None:
+            pattern_config["description"] = _validate_string(
+                path,
+                f"custom_patterns[{index}].description",
+                description,
+            )
         patterns.append(pattern_config)
     return patterns
 

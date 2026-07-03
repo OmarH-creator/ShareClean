@@ -40,6 +40,7 @@ class Finding:
     severity: str
     location: Location
     replacement: str
+    explain: dict[str, object] | None = None
 
     @property
     def line_number(self) -> int:

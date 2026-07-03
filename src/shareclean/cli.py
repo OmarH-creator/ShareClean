@@ -207,6 +207,15 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Print a full redaction report to stderr after processing.",
     )
     parser.add_argument(
+        "--explain",
+        action="store_true",
+        default=False,
+        help=(
+            "Include a safe explanation payload for each finding in --report "
+            "output."
+        ),
+    )
+    parser.add_argument(
         "--report-format",
         choices=["text", "json"],
         default="text",
@@ -306,6 +315,9 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return EXIT_USER
+        if args.explain and not args.report:
+            print("Error: --explain requires --report.", file=sys.stderr)
+            return EXIT_USER
 
         config = _load_effective_config(args)
 
@@ -352,9 +364,23 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.report:
             if args.report_format == "json":
-                print(format_json_report(result, input_name), file=sys.stderr)
+                print(
+                    format_json_report(
+                        result,
+                        input_name,
+                        include_explain=args.explain,
+                    ),
+                    file=sys.stderr,
+                )
             else:
-                print(format_text_report(result, input_name), file=sys.stderr)
+                print(
+                    format_text_report(
+                        result,
+                        input_name,
+                        include_explain=args.explain,
+                    ),
+                    file=sys.stderr,
+                )
         else:
             print(format_brief_count(result), file=sys.stderr)
 

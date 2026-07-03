@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import unittest
 
-from shareclean.detectors import get_rules
+from shareclean.detectors import add_custom_regex, get_rules
 from shareclean.redactor import sanitize
 from shareclean.report import format_brief_count, format_json_report, format_text_report
 
@@ -52,6 +52,28 @@ class TestJsonReportSchema(unittest.TestCase):
         self.assertEqual(data["summary"]["findings"], 0)
         self.assertEqual(data["findings"], [])
 
+    def test_json_report_can_include_explain_payload(self) -> None:
+        result = sanitize(
+            "tenant=fake-tenant-123",
+            add_custom_regex(
+                [],
+                r"tenant=(?P<value>[a-z0-9-]+)",
+                name="Tenant ID",
+                category="credential",
+                severity="critical",
+                description="Internal tenant identifiers should not be shared.",
+            ),
+        )
+        data = json.loads(format_json_report(result, "stdin", include_explain=True))
+        explain = data["findings"][0]["explain"]
+        self.assertEqual(explain["rule_id"], "CUSTOM001")
+        self.assertEqual(explain["rule_name"], "Tenant ID")
+        self.assertEqual(explain["source"], "custom")
+        self.assertEqual(
+            explain["reason"],
+            "Internal tenant identifiers should not be shared.",
+        )
+
 
 class TestTextReport(unittest.TestCase):
     def test_text_report_uses_safe_source_label(self) -> None:
@@ -66,6 +88,12 @@ class TestTextReport(unittest.TestCase):
         report = format_text_report(sanitize("safe", get_rules()), "stdin")
         self.assertIn("Source: stdin", report)
         self.assertIn("Findings: 0", report)
+
+    def test_text_report_can_include_explain_payload(self) -> None:
+        result = sanitize("password=fake-secret-value", get_rules())
+        report = format_text_report(result, "stdin", include_explain=True)
+        self.assertIn("Explain:", report)
+        self.assertIn("built-in", report)
 
 
 class TestBriefCount(unittest.TestCase):

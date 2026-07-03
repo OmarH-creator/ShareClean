@@ -42,7 +42,9 @@ python -m shareclean --help
 shareclean app.log
 shareclean app.log --output app.cleaned.log
 shareclean app.log --report
+shareclean app.log --report --explain
 shareclean app.log --report --report-format json
+shareclean app.log --report --report-format json --explain
 shareclean app.log --check
 shareclean app.log --check --fail-on severity:high
 shareclean app.log --check --fail-on category:token,rule:SC004
@@ -69,8 +71,8 @@ redact_mac_address = false
 redaction_label = "[REDACTED]"
 profile = "default"
 custom_patterns = [
-  { name = "Employee ID", pattern = "EMP-[0-9]{6}" },
-  { name = "Tenant", pattern = "tenant=(?P<value>[a-z0-9-]+)" },
+  { name = "Employee ID", pattern = "EMP-[0-9]{6}", category = "credential", severity = "high", description = "Internal employee identifier" },
+  { name = "Tenant", pattern = "tenant=(?P<value>[a-z0-9-]+)", category = "credential", severity = "critical" },
 ]
 
 [tool.shareclean.profiles.ci]
@@ -87,13 +89,15 @@ redact_private_ip = false
 redact_phone = false
 redact_mac_address = false
 custom_patterns = [
-  { name = "Employee ID", pattern = "EMP-[0-9]{6}" },
+  { name = "Employee ID", pattern = "EMP-[0-9]{6}", category = "credential", severity = "high" },
 ]
 
 [profiles.ci]
 redact_private_ip = true
 fail_on = ["severity:high"]
 ```
+
+Custom patterns may also include an optional `description` field. When `--report --explain` is used, ShareClean includes a safe explanation payload for each finding with the rule name, source, category, severity, and reason.
 
 Config location:
 
@@ -162,6 +166,8 @@ Phone and MAC address detection are off by default to avoid noisy matches; enabl
 
 Custom regex rules are reported as `CUSTOM001`, `CUSTOM002`, and so on. If a custom regex defines a named group called `value`, only that group is redacted; otherwise the whole match is replaced.
 
+Custom regex rules can also set `category`, `severity`, and `description` in config or via the public `add_custom_regex()` API. The extra metadata appears in explain-mode reports and can be used to classify organization-specific secrets more precisely.
+
 Programmatic use:
 
 ```python
@@ -215,11 +221,13 @@ JSON reports use schema version `1.0` and do not include filenames, paths, match
 
 Locations are 1-based. End positions are exclusive. Columns count Unicode code points after treating CRLF as one LF newline for location purposes.
 
+When `--explain` is set, each finding also includes a safe `explain` object with the rule name, source, category, severity, detector type, and a human-readable reason. The report still omits raw values, snippets, filenames, and paths.
+
 ## CLI Reference
 
 ```text
 usage: shareclean [-h] [--version] [--check] [--output FILE] [--report]
-                  [--report-format {text,json}] [--config FILE]
+                  [--explain] [--report-format {text,json}] [--config FILE]
                   [--profile NAME] [--redact-email] [--no-redact-email]
                   [--redact-private-ip] [--private-ip]
                   [--no-redact-private-ip] [--no-private-ip]

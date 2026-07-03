@@ -233,7 +233,27 @@ class Rule:
     specificity: int
     redact_span: SpanGetter = lambda m: m.span()
     is_valid: MatchValidator = lambda m: True
+    origin: str = "built-in"
+    description: str | None = None
     prefilter_literals: tuple[str, ...] = ()
+
+    def explain(self) -> dict[str, object]:
+        """Return a safe explanation payload for reporting."""
+        if self.description:
+            reason = self.description
+        elif self.origin == "custom":
+            reason = f'Matches the custom regex rule "{self.name}".'
+        else:
+            reason = f"Matches the built-in {self.name.lower()} detector."
+        return {
+            "rule_id": self.rule_id,
+            "rule_name": self.name,
+            "source": self.origin,
+            "detector_type": "regex",
+            "category": self.category,
+            "severity": self.severity,
+            "reason": reason,
+        }
 
 
 def _group_span(name: str) -> SpanGetter:
@@ -847,17 +867,22 @@ def _custom_regex_rule(
     pattern: str,
     replacement: str,
     flags: int = 0,
+    category: str = "custom",
+    severity: Severity = "high",
+    description: str | None = None,
 ) -> Rule:
     compiled = re.compile(pattern, flags)
     return Rule(
         rule_id=rule_id,
         name=name,
-        category="custom",
-        severity="high",
+        category=category,
+        severity=severity,
         pattern=compiled,
         replacement=replacement,
         specificity=55,
         redact_span=_value_or_full_span,
+        origin="custom",
+        description=description,
     )
 
 
@@ -869,6 +894,9 @@ def add_custom_regex(
     replacement: str = DEFAULT_REDACTION_LABEL,
     flags: int = 0,
     rule_id: str | None = None,
+    category: str = "custom",
+    severity: Severity = "high",
+    description: str | None = None,
 ) -> list[Rule]:
     """Return *rules* plus a user-defined regex redaction rule.
 
@@ -877,6 +905,10 @@ def add_custom_regex(
     """
     next_index = 1 + sum(rule.rule_id.startswith("CUSTOM") for rule in rules)
     custom_rule_id = rule_id or f"CUSTOM{next_index:03d}"
+    if category not in VALID_CATEGORIES:
+        raise ValueError(f"Unknown category: {category}")
+    if severity not in VALID_SEVERITIES:
+        raise ValueError(f"Unknown severity: {severity}")
     return [
         *rules,
         _custom_regex_rule(
@@ -885,6 +917,9 @@ def add_custom_regex(
             pattern=pattern,
             replacement=replacement,
             flags=flags,
+            category=category,
+            severity=severity,
+            description=description,
         ),
     ]
 
@@ -905,6 +940,9 @@ def custom_regex_rules(
             replacement=replacement,
             flags=_custom_flags(custom.get("flags", "")),
             rule_id=f"CUSTOM{index:03d}",
+            category=custom.get("category", "custom"),
+            severity=custom.get("severity", "high"),
+            description=custom.get("description"),
         )
     return rules
 

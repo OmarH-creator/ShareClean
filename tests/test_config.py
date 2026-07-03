@@ -188,8 +188,8 @@ class TestCustomPatternsConfig(unittest.TestCase):
             path.write_text(
                 "\n".join([
                     "custom_patterns = [",
-                    "  { name = 'Employee ID', pattern = 'EMP-[0-9]{6}' },",
-                    "  { name = 'Tenant', pattern = 'tenant=(?P<value>[a-z0-9-]+)', replacement = '[TENANT]' },",
+                    "  { name = 'Employee ID', pattern = 'EMP-[0-9]{6}', category = 'credential', severity = 'high', description = 'Internal employee identifier' },",
+                    "  { name = 'Tenant', pattern = 'tenant=(?P<value>[a-z0-9-]+)', replacement = '[TENANT]', category = 'credential', severity = 'critical' },",
                     "]",
                 ]),
                 encoding="utf-8",
@@ -197,6 +197,12 @@ class TestCustomPatternsConfig(unittest.TestCase):
             config = load_config(environ={}, start=Path(tmp))
         self.assertEqual(len(config.custom_patterns or []), 2)
         self.assertEqual(config.custom_patterns[0]["name"], "Employee ID")
+        self.assertEqual(config.custom_patterns[0]["category"], "credential")
+        self.assertEqual(config.custom_patterns[0]["severity"], "high")
+        self.assertEqual(
+            config.custom_patterns[0]["description"],
+            "Internal employee identifier",
+        )
 
     def test_invalid_custom_pattern_errors(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -208,6 +214,24 @@ class TestCustomPatternsConfig(unittest.TestCase):
             with self.assertRaises(ConfigError) as ctx:
                 load_config(environ={}, start=Path(tmp))
         self.assertIn("custom_patterns[1].pattern is invalid", str(ctx.exception))
+
+    def test_invalid_custom_pattern_category_or_severity_errors(self) -> None:
+        cases = [
+            ("category", "nope", "custom_patterns[1].category"),
+            ("severity", "urgent", "custom_patterns[1].severity"),
+        ]
+        for key, value, expected in cases:
+            with self.subTest(key=key):
+                with tempfile.TemporaryDirectory() as tmp:
+                    path = Path(tmp) / ".shareclean.toml"
+                    path.write_text(
+                        "custom_patterns = [{{ name = 'Bad', pattern = 'EMP-[0-9]{{6}}', "
+                        "{key} = '{value}' }}]\n".format(key=key, value=value),
+                        encoding="utf-8",
+                    )
+                    with self.assertRaises(ConfigError) as ctx:
+                        load_config(environ={}, start=Path(tmp))
+                self.assertIn(expected, str(ctx.exception))
 
 
 if __name__ == "__main__":

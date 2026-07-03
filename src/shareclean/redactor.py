@@ -244,6 +244,7 @@ def sanitize(text: str, rules: list[Rule]) -> SanitizeResult:
                     candidate.end,
                 ),
                 replacement=candidate.rule.replacement,
+                explain=candidate.rule.explain(),
             )
         )
         pieces.append(text[cursor:candidate.start])

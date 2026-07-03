@@ -48,7 +48,25 @@ def _location_payload(finding: Finding) -> dict[str, dict[str, int]]:
     }
 
 
-def format_text_report(result: SanitizeResult, input_name: str) -> str:
+def _finding_payload(finding: Finding, *, include_explain: bool) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "rule_id": finding.rule_id,
+        "category": finding.category,
+        "severity": finding.severity,
+        "location": _location_payload(finding),
+        "replacement": finding.replacement,
+    }
+    if include_explain and finding.explain is not None:
+        payload["explain"] = finding.explain
+    return payload
+
+
+def format_text_report(
+    result: SanitizeResult,
+    input_name: str,
+    *,
+    include_explain: bool = False,
+) -> str:
     """Return a human-readable report of all findings."""
     lines: list[str] = [
         "ShareClean Report",
@@ -71,26 +89,27 @@ def format_text_report(result: SanitizeResult, input_name: str) -> str:
             f"line {start.line}, column {start.column} "
             f"to line {end.line}, column {end.column} -> {finding.replacement}"
         )
+        if include_explain and finding.explain is not None:
+            lines.append(f"    Explain: {finding.explain['reason']}")
     if result.findings:
         lines.append("")
     lines.append(_DISCLAIMER)
     return "\n".join(lines)
 
 
-def format_json_report(result: SanitizeResult, input_name: str) -> str:
+def format_json_report(
+    result: SanitizeResult,
+    input_name: str,
+    *,
+    include_explain: bool = False,
+) -> str:
     """Return a JSON-encoded report using schema version 1.0."""
     payload = {
         "schema_version": SCHEMA_VERSION,
         "source": safe_source(input_name),
         "summary": _summary(result),
         "findings": [
-            {
-                "rule_id": finding.rule_id,
-                "category": finding.category,
-                "severity": finding.severity,
-                "location": _location_payload(finding),
-                "replacement": finding.replacement,
-            }
+            _finding_payload(finding, include_explain=include_explain)
             for finding in result.findings
         ],
     }

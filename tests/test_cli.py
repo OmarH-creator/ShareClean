@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 from io import StringIO
+from pathlib import Path
 from unittest.mock import patch
 
 
@@ -64,6 +65,16 @@ class TestNormalMode(unittest.TestCase):
             self.assertIn("password=[REDACTED]", out)
             self.assertNotIn("fake-secret-value", out)
             self.assertIn("replacement(s) made", err)
+        finally:
+            os.unlink(path)
+
+    def test_explain_requires_report(self) -> None:
+        path = _write_tempfile("password=fake-secret-value\n")
+        try:
+            code, out, err = run_cli("--explain", path)
+            self.assertEqual(code, 2)
+            self.assertEqual(out, "")
+            self.assertIn("--explain requires --report", err)
         finally:
             os.unlink(path)
 
@@ -261,6 +272,42 @@ class TestJsonReport(unittest.TestCase):
             self.assertNotIn("fake-secret-value", err)
         finally:
             os.unlink(path)
+
+    def test_json_report_can_include_explain_payload(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            config_path = Path(tmp_dir) / ".shareclean.toml"
+            config_path.write_text(
+                "\n".join(
+                    [
+                        "custom_patterns = [",
+                        "  { name = 'Tenant ID', pattern = 'tenant=(?P<value>[a-z0-9-]+)', category = 'credential', severity = 'critical', description = 'Internal tenant identifiers should not be shared.' },",
+                        "]",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            input_path = Path(tmp_dir) / "input.txt"
+            input_path.write_text("tenant=fake-tenant-123\n", encoding="utf-8")
+            code, out, err = run_cli(
+                "--config",
+                str(config_path),
+                "--report",
+                "--report-format",
+                "json",
+                "--explain",
+                str(input_path),
+            )
+            self.assertEqual(code, 0)
+            self.assertIn("tenant=[REDACTED]", out)
+            data = json.loads(err)
+            explain = data["findings"][0]["explain"]
+            self.assertEqual(explain["rule_id"], "CUSTOM001")
+            self.assertEqual(explain["rule_name"], "Tenant ID")
+            self.assertEqual(explain["source"], "custom")
+            self.assertEqual(
+                explain["reason"],
+                "Internal tenant identifiers should not be shared.",
+            )
 
 
 class TestCheckMode(unittest.TestCase):
