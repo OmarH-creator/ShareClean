@@ -33,6 +33,20 @@ class TestSanitizeBasics(unittest.TestCase):
         self.assertEqual(result.cleaned_text, expected)
         self.assertEqual(result.replacement_count, 6)
 
+    def test_bare_key_value_redaction_is_idempotent(self) -> None:
+        cases = [
+            ("password=abc", "SC001"),
+            ("REDIS_PASSWORD=abc", "SC019"),
+        ]
+        for original, expected_rule_id in cases:
+            with self.subTest(original=original):
+                first = sanitize(original, get_rules())
+                second = sanitize(first.cleaned_text, get_rules())
+                self.assertEqual(first.cleaned_text, "password=[REDACTED]" if original == "password=abc" else "REDIS_PASSWORD=[REDACTED]")
+                self.assertEqual([finding.rule_id for finding in first.findings], [expected_rule_id])
+                self.assertEqual(second.cleaned_text, first.cleaned_text)
+                self.assertEqual(second.findings, [])
+
 
 class TestFindingMetadata(unittest.TestCase):
     def test_key_value_finding_metadata(self) -> None:

@@ -485,7 +485,25 @@ def _is_valid_private_ip(match: re.Match[str]) -> bool:
     return address.is_private
 
 
-def _is_valid_key_value_secret(match: re.Match[str]) -> bool:
+_BARE_VALUE_TERMINATORS = frozenset({" ", "\t", "\r", "\n", ",", ";", "#", "}", "]"})
+
+
+def _already_redacted_bare_value(match: re.Match[str], replacement: str) -> bool:
+    bare_value = match.group("bare_value")
+    if bare_value is None or replacement == "":
+        return False
+
+    value_start = match.start("bare_value")
+    value_end = value_start + len(replacement)
+    text = match.string
+    if value_end > len(text) or text[value_start:value_end] != replacement:
+        return False
+    if value_end == len(text):
+        return True
+    return text[value_end] in _BARE_VALUE_TERMINATORS
+
+
+def _is_valid_key_value_secret(match: re.Match[str], replacement: str) -> bool:
     value = (
         match.group("double_quoted_value")
         or match.group("single_quoted_value")
@@ -493,6 +511,8 @@ def _is_valid_key_value_secret(match: re.Match[str]) -> bool:
         or ""
     )
     if value == "":
+        return False
+    if _already_redacted_bare_value(match, replacement):
         return False
     key = match.group("key").strip("\"'").lower().replace("-", "_")
     if key == "authorization" and value.lower() in {"basic", "bearer"}:
@@ -540,7 +560,7 @@ def _contains_sequence(segments: tuple[str, ...], sequence: tuple[str, ...]) -> 
     )
 
 
-def _is_valid_generic_key_secret(match: re.Match[str]) -> bool:
+def _is_valid_generic_key_secret(match: re.Match[str], replacement: str) -> bool:
     value = (
         match.group("double_quoted_value")
         or match.group("single_quoted_value")
@@ -548,6 +568,8 @@ def _is_valid_generic_key_secret(match: re.Match[str]) -> bool:
         or ""
     )
     if value == "":
+        return False
+    if _already_redacted_bare_value(match, replacement):
         return False
     segments = _key_segments(match.group("key"))
     if any(segment in _GENERIC_SECRET_KEY_SINGLE_SEGMENTS for segment in segments):
@@ -621,6 +643,9 @@ def _jwt_like_rule() -> Rule:
 
 
 def _key_value_secret_rule(redaction_label: str) -> Rule:
+    def is_valid(match: re.Match[str]) -> bool:
+        return _is_valid_key_value_secret(match, redaction_label)
+
     return Rule(
         rule_id="SC001",
         name="Key-value secret",
@@ -634,12 +659,15 @@ def _key_value_secret_rule(redaction_label: str) -> Rule:
             "single_quoted_value",
             "bare_value",
         ),
-        is_valid=_is_valid_key_value_secret,
+        is_valid=is_valid,
         prefilter_literals=_KEY_VALUE_SECRET_HINTS,
     )
 
 
 def _generic_key_secret_rule(redaction_label: str) -> Rule:
+    def is_valid(match: re.Match[str]) -> bool:
+        return _is_valid_generic_key_secret(match, redaction_label)
+
     return Rule(
         rule_id="SC019",
         name="Generic sensitive key-value",
@@ -653,7 +681,7 @@ def _generic_key_secret_rule(redaction_label: str) -> Rule:
             "single_quoted_value",
             "bare_value",
         ),
-        is_valid=_is_valid_generic_key_secret,
+        is_valid=is_valid,
         prefilter_literals=_GENERIC_KEY_SECRET_HINTS,
     )
 

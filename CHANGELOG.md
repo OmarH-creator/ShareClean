@@ -6,6 +6,12 @@ This project follows a simple release format inspired by Keep a Changelog and us
 
 ## Unreleased
 
+## 0.3.6 - 2026-07-04
+
+### Fixed
+
+- Made bare key/value redaction idempotent so already-redacted output such as `password=[REDACTED]` is not expanded on a second pass.
+
 ## 0.3.5 - 2026-07-03
 
 ### Added
