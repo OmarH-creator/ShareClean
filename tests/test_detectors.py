@@ -70,15 +70,28 @@ class TestStableRuleMetadata(unittest.TestCase):
 
 class TestDetectorRedaction(unittest.TestCase):
     def test_key_value_secret_redacts_only_value(self) -> None:
-        self.assertEqual(
-            _sanitize_with_rule("SC001", "password=fake-secret-value"),
-            "password=[REDACTED]",
-        )
+        cases = {
+            "password=fake-secret-value": "password=[REDACTED]",
+            "password=abc&def": "password=[REDACTED]",
+            "password=[secret]": "password=[REDACTED]",
+        }
+        for original, expected in cases.items():
+            with self.subTest(original=original):
+                self.assertEqual(_sanitize_with_rule("SC001", original), expected)
 
     def test_key_value_secret_redacts_real_value_containing_label(self) -> None:
         result = sanitize("password=real[REDACTED]still-secret", get_rules())
         self.assertEqual(result.cleaned_text, "password=[REDACTED]")
         self.assertEqual([finding.rule_id for finding in result.findings], ["SC001"])
+
+    def test_generic_sensitive_key_fallback_handles_brackets_and_ampersands(self) -> None:
+        cases = {
+            "REDIS_PASSWORD=abc&def": "REDIS_PASSWORD=[REDACTED]",
+            "REDIS_PASSWORD=[secret]": "REDIS_PASSWORD=[REDACTED]",
+        }
+        for original, expected in cases.items():
+            with self.subTest(original=original):
+                self.assertEqual(_sanitize_with_rule("SC019", original), expected)
 
     def test_key_value_custom_label(self) -> None:
         self.assertEqual(
@@ -152,6 +165,15 @@ class TestDetectorRedaction(unittest.TestCase):
         self.assertEqual(
             _sanitize_with_rule("SC001", "refresh_token: fake-yaml-token"),
             "refresh_token: [REDACTED]",
+        )
+
+    def test_url_query_secret_preserves_tail(self) -> None:
+        self.assertEqual(
+            _sanitize_with_rule(
+                "SC011",
+                "https://example.com/?token=abc&safe=1",
+            ),
+            "https://example.com/?token=[REDACTED]&safe=1",
         )
 
     def test_bearer_token_preserves_prefix(self) -> None:

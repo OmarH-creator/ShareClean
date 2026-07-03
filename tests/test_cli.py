@@ -52,7 +52,7 @@ class TestVersionFlag(unittest.TestCase):
             with self.assertRaises(SystemExit) as ctx:
                 main()
         self.assertEqual(ctx.exception.code, 0)
-        self.assertIn("shareclean 0.3.11", stdout.getvalue())
+        self.assertIn("shareclean 0.3.12", stdout.getvalue())
         self.assertEqual(stderr.getvalue(), "")
 
 

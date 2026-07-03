@@ -282,16 +282,18 @@ def _value_or_full_span(match: re.Match[str]) -> tuple[int, int]:
 # Compiled patterns
 # ---------------------------------------------------------------------------
 
-_CONTEXTUAL_VALUE_CHAR = r"[^\s,;#&}\]\"'()<>]"
-_CONTEXTUAL_BARE_VALUE = (
-    r"(?:<[^>]+>|(?:"
-    rf"{_CONTEXTUAL_VALUE_CHAR}"
-    rf"|\](?={_CONTEXTUAL_VALUE_CHAR})"
-    rf"|\}}(?={_CONTEXTUAL_VALUE_CHAR})"
-    rf"|\)(?={_CONTEXTUAL_VALUE_CHAR})"
-    rf"|>(?={_CONTEXTUAL_VALUE_CHAR})"
-    r")+)"
-)
+_BRACKETED_VALUE = r"\[[^\]\r\n]+\]"
+_ANGLE_VALUE = r"<[^>\r\n]+>"
+_HEADER_VALUE_TEXT = r"[^\s,;#}\]\"'()<>]+"
+_HEADER_VALUE = rf"(?:{_BRACKETED_VALUE}|{_ANGLE_VALUE}|{_HEADER_VALUE_TEXT})+"
+_CLI_VALUE_TEXT = r"[^\s\"')\]},;<>]+"
+_CLI_VALUE = rf"(?:{_BRACKETED_VALUE}|{_ANGLE_VALUE}|{_CLI_VALUE_TEXT})+"
+_QUERY_VALUE_TEXT = r"[^\s&#,;}\]\"'()<>]+"
+_QUERY_VALUE = rf"(?:{_BRACKETED_VALUE}|{_ANGLE_VALUE}|{_QUERY_VALUE_TEXT})+"
+_COOKIE_VALUE_TEXT = r"[^\s;,#}\]\"'()<>]+"
+_COOKIE_VALUE = rf"(?:{_BRACKETED_VALUE}|{_ANGLE_VALUE}|{_COOKIE_VALUE_TEXT})+"
+_KEY_VALUE_TEXT = r"[^\s,;#}\[\]\"'()<>]+"
+_KEY_VALUE_VALUE = rf"(?P<value>(?:{_BRACKETED_VALUE}|{_ANGLE_VALUE}|{_KEY_VALUE_TEXT})+)"
 
 _PEM_PRIVATE_KEY_PATTERN = re.compile(
     r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?"
@@ -309,12 +311,12 @@ _CONNECTION_STRING_PATTERN = re.compile(
 )
 
 _BEARER_TOKEN_PATTERN = re.compile(
-    rf"\bauthorization\s*[:=]\s*bearer\s+(?P<value>{_CONTEXTUAL_BARE_VALUE})",
+    rf"\bauthorization\s*[:=]\s*bearer\s+(?P<value>{_HEADER_VALUE})",
     re.IGNORECASE,
 )
 
 _BASIC_AUTH_PATTERN = re.compile(
-    rf"\bauthorization\s*[:=]\s*basic\s+(?P<value>{_CONTEXTUAL_BARE_VALUE})",
+    rf"\bauthorization\s*[:=]\s*basic\s+(?P<value>{_HEADER_VALUE})",
     re.IGNORECASE,
 )
 
@@ -344,22 +346,22 @@ _SECRET_KEY_NAMES = (
 )
 
 _KEY_VALUE_SECRET_PATTERN = re.compile(
-    rf"(?im)(?P<prefix>(?<![\w-])(?P<key>[\"']?(?:{_SECRET_KEY_NAMES})[\"']?)"
+    rf"(?im)(?P<prefix>(?<![\w?&-])(?P<key>[\"']?(?:{_SECRET_KEY_NAMES})[\"']?)"
     r"\s*[:=]\s*)"
     r"(?:"
     r"\"(?P<double_quoted_value>(?:\\.|[^\\\"\r\n])*)\""
     r"|'(?P<single_quoted_value>(?:\\.|[^\\'\r\n])*)'"
-    rf"|(?P<bare_value>{_CONTEXTUAL_BARE_VALUE})"
+    rf"|{_KEY_VALUE_VALUE}"
     r")"
 )
 
 _GENERIC_SECRET_KEY_VALUE_PATTERN = re.compile(
-    r"(?im)(?P<prefix>(?<![\w.-])"
+    r"(?im)(?P<prefix>(?<![\w.?&-])"
     r"(?P<key>[\"']?[A-Za-z_][A-Za-z0-9_.-]*[\"']?)\s*[:=]\s*)"
-    r"(?:"
+    r"(?:" 
     r"\"(?P<double_quoted_value>(?:\\.|[^\\\"\r\n])*)\""
     r"|'(?P<single_quoted_value>(?:\\.|[^\\'\r\n])*)'"
-    rf"|(?P<bare_value>{_CONTEXTUAL_BARE_VALUE})"
+    rf"|{_KEY_VALUE_VALUE}"
     r")"
 )
 
@@ -407,7 +409,7 @@ _WEBHOOK_URL_PATTERN = re.compile(
 _URL_QUERY_SECRET_PATTERN = re.compile(
     r"(?i)(?P<prefix>[?&](?:token|api[_-]?key|apikey|key|password|passwd|"
     r"pwd|secret|access[_-]?token|refresh[_-]?token|auth|signature|sig)="
-    rf")(?P<value>{_CONTEXTUAL_BARE_VALUE})"
+    rf")(?P<value>{_QUERY_VALUE})"
 )
 
 _URL_USERINFO_PASSWORD_PATTERN = re.compile(
@@ -421,7 +423,7 @@ _COOKIE_SECRET_PATTERN = re.compile(
     r"(?im)(?P<prefix>(?:\b(?:Cookie|Set-Cookie)\s*:\s*|^|;\s*)"
     r"(?:sessionid|session[_-]?id|session|sid|auth[_-]?token|jwt|"
     r"csrf[_-]?token|csrftoken|remember[_-]?me)\s*=\s*)"
-    rf"(?P<value>{_CONTEXTUAL_BARE_VALUE})"
+    rf"(?P<value>{_COOKIE_VALUE})"
 )
 
 _CLI_SECRET_ARG_PATTERN = re.compile(
@@ -429,7 +431,7 @@ _CLI_SECRET_ARG_PATTERN = re.compile(
     r"api[-_]?key|apikey)\b(?:=|\s+))"
     r"(?:"
     r"(?P<quote>[\"'])(?P<quoted_value>(?:\\.|[^\\\"'\r\n])*)(?P=quote)"
-    rf"|(?P<bare_value>{_CONTEXTUAL_BARE_VALUE})"
+    rf"|(?P<bare_value>{_CLI_VALUE})"
     r")"
 )
 
@@ -510,7 +512,52 @@ def _is_valid_private_ip(match: re.Match[str]) -> bool:
     return address.is_private
 
 
-_CONTEXTUAL_VALUE_TERMINATORS = frozenset(
+def _already_redacted_group_value(
+    match: re.Match[str],
+    group_name: str,
+    replacement: str,
+) -> bool:
+    group_value = match.group(group_name)
+    if group_value is None or replacement == "":
+        return False
+    return group_value == replacement
+
+
+def _already_redacted_any_group_value(
+    match: re.Match[str],
+    group_names: tuple[str, ...],
+    replacement: str,
+) -> bool:
+    return any(
+        group_name in match.re.groupindex
+        and match.group(group_name) is not None
+        and _already_redacted_group_value(match, group_name, replacement)
+        for group_name in group_names
+    )
+
+
+def _already_redacted_secret_value(match: re.Match[str], replacement: str) -> bool:
+    return _already_redacted_any_group_value(
+        match,
+        ("double_quoted_value", "single_quoted_value", "value"),
+        replacement,
+    )
+
+
+def _already_redacted_url_password(match: re.Match[str], replacement: str) -> bool:
+    return _already_redacted_group_value(
+        match,
+        "password",
+        replacement,
+    )
+
+
+_COOKIE_SECRET_PAIR_PREFIX = re.compile(
+    r"(?i)(?:sessionid|session[_-]?id|session|sid|auth[_-]?token|jwt|"
+    r"csrf[_-]?token|csrftoken|remember[_-]?me)\s*=\s*"
+)
+
+_COOKIE_HEADER_VALUE_TERMINATORS = frozenset(
     {
         " ",
         "\t",
@@ -519,7 +566,6 @@ _CONTEXTUAL_VALUE_TERMINATORS = frozenset(
         ",",
         ";",
         "#",
-        "&",
         "}",
         "]",
         "\"",
@@ -530,78 +576,20 @@ _CONTEXTUAL_VALUE_TERMINATORS = frozenset(
         "@",
     }
 )
-_URL_USERINFO_PASSWORD_TERMINATORS = frozenset({"@"})
-
-
-def _already_redacted_group_value(
-    match: re.Match[str],
-    group_name: str,
-    replacement: str,
-    terminators: frozenset[str],
-) -> bool:
-    group_value = match.group(group_name)
-    if group_value is None or replacement == "":
-        return False
-
-    value_start = match.start(group_name)
-    value_end = value_start + len(replacement)
-    text = match.string
-    if value_end > len(text) or text[value_start:value_end] != replacement:
-        return False
-    if value_end == len(text):
-        return True
-    return text[value_end] in terminators
-
-
-def _already_redacted_any_group_value(
-    match: re.Match[str],
-    group_names: tuple[str, ...],
-    replacement: str,
-    terminators: frozenset[str] = _CONTEXTUAL_VALUE_TERMINATORS,
-) -> bool:
-    return any(
-        group_name in match.re.groupindex
-        and match.group(group_name) is not None
-        and _already_redacted_group_value(match, group_name, replacement, terminators)
-        for group_name in group_names
-    )
-
-
-def _already_redacted_secret_value(match: re.Match[str], replacement: str) -> bool:
-    return _already_redacted_any_group_value(
-        match,
-        ("double_quoted_value", "single_quoted_value", "bare_value"),
-        replacement,
-    )
-
-
-def _already_redacted_url_password(match: re.Match[str], replacement: str) -> bool:
-    return _already_redacted_group_value(
-        match,
-        "password",
-        replacement,
-        _URL_USERINFO_PASSWORD_TERMINATORS,
-    )
-
-
-_COOKIE_SECRET_PAIR_PREFIX = re.compile(
-    r"(?i)(?:sessionid|session[_-]?id|session|sid|auth[_-]?token|jwt|"
-    r"csrf[_-]?token|csrftoken|remember[_-]?me)\s*=\s*"
-)
 
 
 def _already_redacted_cookie_header_value(
     match: re.Match[str],
     replacement: str,
 ) -> bool:
-    if "bare_value" not in match.re.groupindex or match.group("bare_value") is None:
+    if "value" not in match.re.groupindex or match.group("value") is None:
         return False
 
     key = match.group("key").strip("\"'").lower().replace("-", "_")
     if key not in {"cookie", "set_cookie"}:
         return False
 
-    pair_prefix = _COOKIE_SECRET_PAIR_PREFIX.match(match.string, match.start("bare_value"))
+    pair_prefix = _COOKIE_SECRET_PAIR_PREFIX.match(match.string, match.start("value"))
     if pair_prefix is None:
         return False
 
@@ -610,16 +598,14 @@ def _already_redacted_cookie_header_value(
     text = match.string
     if value_end > len(text) or text[value_start:value_end] != replacement:
         return False
-    if value_end == len(text):
-        return True
-    return text[value_end] in _CONTEXTUAL_VALUE_TERMINATORS
+    return value_end == len(text) or text[value_end] in _COOKIE_HEADER_VALUE_TERMINATORS
 
 
 def _is_valid_key_value_secret(match: re.Match[str], replacement: str) -> bool:
     value = (
         match.group("double_quoted_value")
         or match.group("single_quoted_value")
-        or match.group("bare_value")
+        or match.group("value")
         or ""
     )
     if value == "":
@@ -678,7 +664,7 @@ def _is_valid_generic_key_secret(match: re.Match[str], replacement: str) -> bool
     value = (
         match.group("double_quoted_value")
         or match.group("single_quoted_value")
-        or match.group("bare_value")
+        or match.group("value")
         or ""
     )
     if value == "":
@@ -738,12 +724,7 @@ def _connection_string_rule(redaction_label: str) -> Rule:
 
 def _bearer_token_rule(redaction_label: str) -> Rule:
     def is_valid(match: re.Match[str]) -> bool:
-        return not _already_redacted_group_value(
-            match,
-            "value",
-            redaction_label,
-            _CONTEXTUAL_VALUE_TERMINATORS,
-        )
+        return not _already_redacted_group_value(match, "value", redaction_label)
 
     return Rule(
         rule_id="SC002",
@@ -761,12 +742,7 @@ def _bearer_token_rule(redaction_label: str) -> Rule:
 
 def _basic_auth_rule(redaction_label: str) -> Rule:
     def is_valid(match: re.Match[str]) -> bool:
-        return not _already_redacted_group_value(
-            match,
-            "value",
-            redaction_label,
-            _CONTEXTUAL_VALUE_TERMINATORS,
-        )
+        return not _already_redacted_group_value(match, "value", redaction_label)
 
     return Rule(
         rule_id="SC021",
@@ -809,7 +785,7 @@ def _key_value_secret_rule(redaction_label: str) -> Rule:
         redact_span=_first_group_span(
             "double_quoted_value",
             "single_quoted_value",
-            "bare_value",
+            "value",
         ),
         is_valid=is_valid,
         prefilter_literals=_KEY_VALUE_SECRET_HINTS,
@@ -849,7 +825,7 @@ def _generic_key_secret_rule(redaction_label: str) -> Rule:
         redact_span=_first_group_span(
             "double_quoted_value",
             "single_quoted_value",
-            "bare_value",
+            "value",
         ),
         is_valid=is_valid,
         prefilter_literals=_GENERIC_KEY_SECRET_HINTS,
@@ -884,12 +860,7 @@ def _webhook_url_rule() -> Rule:
 
 def _url_query_secret_rule(redaction_label: str) -> Rule:
     def is_valid(match: re.Match[str]) -> bool:
-        return not _already_redacted_group_value(
-            match,
-            "value",
-            redaction_label,
-            _CONTEXTUAL_VALUE_TERMINATORS,
-        )
+        return not _already_redacted_group_value(match, "value", redaction_label)
 
     return Rule(
         rule_id="SC011",
@@ -907,12 +878,7 @@ def _url_query_secret_rule(redaction_label: str) -> Rule:
 
 def _cookie_secret_rule(redaction_label: str) -> Rule:
     def is_valid(match: re.Match[str]) -> bool:
-        return not _already_redacted_group_value(
-            match,
-            "value",
-            redaction_label,
-            _CONTEXTUAL_VALUE_TERMINATORS,
-        )
+        return not _already_redacted_group_value(match, "value", redaction_label)
 
     return Rule(
         rule_id="SC012",
@@ -952,12 +918,7 @@ def _cli_secret_arg_rule(redaction_label: str) -> Rule:
 
 def _xml_secret_element_rule(redaction_label: str) -> Rule:
     def is_valid(match: re.Match[str]) -> bool:
-        return not _already_redacted_group_value(
-            match,
-            "value",
-            redaction_label,
-            frozenset({"<"}),
-        )
+        return not _already_redacted_group_value(match, "value", redaction_label)
 
     return Rule(
         rule_id="SC014",

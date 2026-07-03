@@ -6,6 +6,14 @@ This project follows a simple release format inspired by Keep a Changelog and us
 
 ## Unreleased
 
+## 0.3.12 - 2026-07-04
+
+### Fixed
+
+- Separated contextual value grammars so key-value secrets, URL query parameters, cookies, headers, and CLI flags preserve their own wrappers and terminators.
+- Made bracketed key-value secrets and ampersand-containing values redact cleanly without leaving stale punctuation behind.
+- Kept idempotency checks exact for already-redacted contextual values.
+
 ## 0.3.11 - 2026-07-04
 
 ### Fixed

@@ -156,7 +156,11 @@ class TestSanitizeBasics(unittest.TestCase):
     def test_contextual_builtin_rules_are_idempotent(self) -> None:
         cases = [
             ("password=abc", "password={label}"),
+            ("password=abc&def", "password={label}"),
+            ("REDIS_PASSWORD=abc&def", "REDIS_PASSWORD={label}"),
             ('password="abc"', 'password="{label}"'),
+            ("password=[secret]", "password={label}"),
+            ("password=real{label}still-secret", "password={label}"),
             ("REDIS_PASSWORD=abc", "REDIS_PASSWORD={label}"),
             (
                 'curl -H "Authorization: Bearer fake-token" https://api.example.com',
@@ -170,6 +174,10 @@ class TestSanitizeBasics(unittest.TestCase):
             (
                 'curl "https://example.com/path?token=fake-token" done',
                 'curl "https://example.com/path?token={label}" done',
+            ),
+            (
+                "https://example.com/?token=abc&safe=1",
+                "https://example.com/?token={label}&safe=1",
             ),
             (
                 "https://example.com/path?token=fake-token",
@@ -197,12 +205,13 @@ class TestSanitizeBasics(unittest.TestCase):
         for redaction_label in ("[REDACTED]", "<SECRET>"):
             rules = get_rules(redaction_label=redaction_label)
             for original, expected_template in cases:
+                original_text = original.replace("{label}", redaction_label)
                 with self.subTest(original=original, redaction_label=redaction_label):
                     expected_cleaned = expected_template.replace(
                         "{label}",
                         redaction_label,
                     )
-                    first = sanitize(original, rules)
+                    first = sanitize(original_text, rules)
                     second = sanitize(first.cleaned_text, rules)
                     self.assertEqual(first.cleaned_text, expected_cleaned)
                     self.assertGreater(len(first.findings), 0)
