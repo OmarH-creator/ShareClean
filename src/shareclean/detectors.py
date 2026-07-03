@@ -34,6 +34,188 @@ VALID_SEVERITIES = ("low", "medium", "high", "critical")
 SEVERITY_RANK = {severity: index for index, severity in enumerate(VALID_SEVERITIES)}
 
 
+def _hints(*values: str) -> tuple[str, ...]:
+    return tuple(values)
+
+
+_PEM_PRIVATE_KEY_HINTS = _hints("-----begin", "private key", "-----end")
+_CONNECTION_STRING_HINTS = _hints("://")
+_BEARER_TOKEN_HINTS = _hints("authorization", "bearer")
+_KEY_VALUE_SECRET_HINTS = _hints(
+    "authorization",
+    "bearer",
+    "password",
+    "passwd",
+    "pwd",
+    "secret",
+    "token",
+    "apikey",
+    "key",
+    "url",
+    "uri",
+    "cookie",
+    "jwt",
+    "session",
+    "auth",
+    "db",
+    "database",
+    "redis",
+    "mongo",
+    "smtp",
+    "openai",
+    "anthropic",
+    "github",
+    "gitlab",
+    "huggingface",
+    "hf",
+    "stripe",
+    "slack",
+    "discord",
+    "telegram",
+    "twilio",
+    "sendgrid",
+    "mailgun",
+    "aws",
+    "azure",
+    "google",
+    "firebase",
+    "cloudflare",
+    "digitalocean",
+    "vercel",
+    "netlify",
+    "docker",
+    "npm",
+    "pypi",
+    "terraform",
+    "access",
+    "client",
+    "api",
+    "shared",
+    "private",
+    "account",
+)
+_GENERIC_KEY_SECRET_HINTS = _hints(
+    "password",
+    "passwd",
+    "pwd",
+    "secret",
+    "token",
+    "apikey",
+    "auth",
+    "access",
+    "refresh",
+    "api",
+    "key",
+    "client",
+    "jwt",
+    "private",
+)
+_PROVIDER_TOKEN_HINTS = _hints(
+    "sk-proj-",
+    "sk-ant-",
+    "sk-",
+    "ghp_",
+    "gho_",
+    "ghu_",
+    "ghs_",
+    "ghr_",
+    "github_pat_",
+    "glpat-",
+    "hf_",
+    "sk_live_",
+    "sk_test_",
+    "pk_live_",
+    "pk_test_",
+    "xoxb-",
+    "xoxa-",
+    "xoxp-",
+    "xapp-",
+    "sg.",
+    "key-",
+    "akia",
+    "asia",
+    "aiza",
+    "dop_v1_",
+    "nfp_",
+    "dckr_pat_",
+    "npm_",
+    "pypi-",
+    ".atlasv1.",
+)
+_WEBHOOK_URL_HINTS = _hints(
+    "hooks.slack.com/services/",
+    "discord.com/api/webhooks/",
+    "discordapp.com/api/webhooks/",
+)
+_URL_QUERY_SECRET_HINTS = _hints(
+    "token=",
+    "api-key=",
+    "api_key=",
+    "apikey=",
+    "key=",
+    "password=",
+    "passwd=",
+    "pwd=",
+    "secret=",
+    "access-token=",
+    "access_token=",
+    "refresh-token=",
+    "refresh_token=",
+    "auth=",
+    "signature=",
+    "sig=",
+)
+_COOKIE_SECRET_HINTS = _hints(
+    "cookie",
+    "set-cookie",
+    "sessionid",
+    "session-id",
+    "session_id",
+    "session",
+    "sid",
+    "auth-token",
+    "auth_token",
+    "jwt",
+    "csrf-token",
+    "csrf_token",
+    "csrftoken",
+    "remember-me",
+    "remember_me",
+)
+_CLI_SECRET_ARG_HINTS = _hints(
+    "--password",
+    "--passwd",
+    "--pwd",
+    "--token",
+    "--secret",
+    "--api-key",
+    "--apikey",
+)
+_CONTAINER_SECRET_HINTS = _hints(
+    "docker login",
+    "--from-literal=",
+    "--docker-password",
+    "tls.key",
+    "ssh-privatekey",
+    ".dockerconfigjson",
+    "password:",
+    "passwd:",
+    "token:",
+    "secret:",
+    "api-key:",
+    "api_key:",
+    "apikey:",
+    "client-secret:",
+    "client_secret:",
+    "clientsecret:",
+    "docker-password",
+)
+_SAML_ASSERTION_HINTS = _hints("assertion", "samlresponse", "samlrequest")
+_USER_PATH_HINTS = _hints("\\users\\", "/home/", "/users/", "/mnt/")
+_PRIVATE_IP_HINTS = _hints("10.", "172.", "192.168.")
+_EMAIL_HINTS = _hints("@")
+
+
 @dataclass(frozen=True)
 class Rule:
     """A single detection rule.
@@ -51,6 +233,7 @@ class Rule:
     specificity: int
     redact_span: SpanGetter = lambda m: m.span()
     is_valid: MatchValidator = lambda m: True
+    prefilter_literals: tuple[str, ...] = ()
 
 
 def _group_span(name: str) -> SpanGetter:
@@ -373,6 +556,7 @@ def _private_key_rule() -> Rule:
         pattern=_PEM_PRIVATE_KEY_PATTERN,
         replacement="[PRIVATE-KEY REDACTED]",
         specificity=100,
+        prefilter_literals=_PEM_PRIVATE_KEY_HINTS,
     )
 
 
@@ -386,6 +570,7 @@ def _connection_string_rule(redaction_label: str) -> Rule:
         replacement=redaction_label,
         specificity=90,
         redact_span=_group_span("password"),
+        prefilter_literals=_CONNECTION_STRING_HINTS,
     )
 
 
@@ -399,6 +584,7 @@ def _bearer_token_rule(redaction_label: str) -> Rule:
         replacement=redaction_label,
         specificity=80,
         redact_span=_group_span("value"),
+        prefilter_literals=_BEARER_TOKEN_HINTS,
     )
 
 
@@ -429,6 +615,7 @@ def _key_value_secret_rule(redaction_label: str) -> Rule:
             "bare_value",
         ),
         is_valid=_is_valid_key_value_secret,
+        prefilter_literals=_KEY_VALUE_SECRET_HINTS,
     )
 
 
@@ -447,6 +634,7 @@ def _generic_key_secret_rule(redaction_label: str) -> Rule:
             "bare_value",
         ),
         is_valid=_is_valid_generic_key_secret,
+        prefilter_literals=_GENERIC_KEY_SECRET_HINTS,
     )
 
 
@@ -459,6 +647,7 @@ def _provider_token_rule(redaction_label: str) -> Rule:
         pattern=_PROVIDER_TOKEN_PATTERN,
         replacement=redaction_label,
         specificity=85,
+        prefilter_literals=_PROVIDER_TOKEN_HINTS,
     )
 
 
@@ -471,6 +660,7 @@ def _webhook_url_rule() -> Rule:
         pattern=_WEBHOOK_URL_PATTERN,
         replacement="[WEBHOOK REDACTED]",
         specificity=95,
+        prefilter_literals=_WEBHOOK_URL_HINTS,
     )
 
 
@@ -484,6 +674,7 @@ def _url_query_secret_rule(redaction_label: str) -> Rule:
         replacement=redaction_label,
         specificity=75,
         redact_span=_group_span("value"),
+        prefilter_literals=_URL_QUERY_SECRET_HINTS,
     )
 
 
@@ -497,6 +688,7 @@ def _cookie_secret_rule(redaction_label: str) -> Rule:
         replacement=redaction_label,
         specificity=78,
         redact_span=_group_span("value"),
+        prefilter_literals=_COOKIE_SECRET_HINTS,
     )
 
 
@@ -510,6 +702,7 @@ def _cli_secret_arg_rule(redaction_label: str) -> Rule:
         replacement=redaction_label,
         specificity=65,
         redact_span=_first_group_span("quoted_value", "bare_value"),
+        prefilter_literals=_CLI_SECRET_ARG_HINTS,
     )
 
 
@@ -523,6 +716,7 @@ def _xml_secret_element_rule(redaction_label: str) -> Rule:
         replacement=redaction_label,
         specificity=68,
         redact_span=_group_span("value"),
+        prefilter_literals=_KEY_VALUE_SECRET_HINTS,
     )
 
 
@@ -536,6 +730,7 @@ def _saml_assertion_rule() -> Rule:
         replacement="[SAML REDACTED]",
         specificity=98,
         redact_span=_value_or_full_span,
+        prefilter_literals=_SAML_ASSERTION_HINTS,
     )
 
 
@@ -549,6 +744,7 @@ def _container_secret_rule(redaction_label: str) -> Rule:
         replacement=redaction_label,
         specificity=72,
         redact_span=_container_secret_span,
+        prefilter_literals=_CONTAINER_SECRET_HINTS,
     )
 
 
@@ -581,6 +777,7 @@ _EMAIL = Rule(
     pattern=_EMAIL_PATTERN,
     replacement="[EMAIL REDACTED]",
     specificity=50,
+    prefilter_literals=_EMAIL_HINTS,
 )
 
 _WINDOWS_USER_PATH = Rule(
@@ -592,6 +789,7 @@ _WINDOWS_USER_PATH = Rule(
     replacement="[USER]",
     specificity=40,
     redact_span=_group_span("user"),
+    prefilter_literals=_USER_PATH_HINTS,
 )
 
 _UNIX_USER_PATH = Rule(
@@ -603,6 +801,7 @@ _UNIX_USER_PATH = Rule(
     replacement="[USER]",
     specificity=40,
     redact_span=_group_span("user"),
+    prefilter_literals=_USER_PATH_HINTS,
 )
 
 _WSL_USER_PATH = Rule(
@@ -614,6 +813,7 @@ _WSL_USER_PATH = Rule(
     replacement="[USER]",
     specificity=40,
     redact_span=_group_span("user"),
+    prefilter_literals=_USER_PATH_HINTS,
 )
 
 _PRIVATE_IP = Rule(
@@ -625,6 +825,7 @@ _PRIVATE_IP = Rule(
     replacement="[PRIVATE-IP]",
     specificity=30,
     is_valid=_is_valid_private_ip,
+    prefilter_literals=_PRIVATE_IP_HINTS,
 )
 
 _PRIVATE_IPV6 = Rule(

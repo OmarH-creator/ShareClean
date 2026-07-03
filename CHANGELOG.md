@@ -6,6 +6,12 @@ This project follows a simple release format inspired by Keep a Changelog and us
 
 ## Unreleased
 
+## 0.3.4 - 2026-07-03
+
+### Changed
+
+- Improved large-log redaction performance by caching line offsets, building sanitized output in one pass, using faster overlap resolution, and skipping impossible detector regex scans with conservative literal prefilters.
+
 ## 0.3.3 - 2026-07-03
 
 ### Security

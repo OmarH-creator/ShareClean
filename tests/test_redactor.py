@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 import unittest
 
-from shareclean.detectors import get_rules
+from shareclean.detectors import Rule, get_rules
 from shareclean.redactor import sanitize
 
 FIXTURE_DIR = Path(__file__).parent / "fixtures"
@@ -77,6 +78,23 @@ class TestLocationConventions(unittest.TestCase):
         self.assertEqual(finding.location.start.column, 10)
         self.assertEqual(finding.location.end.line, 2)
         self.assertEqual(finding.location.end.column, 14)
+
+    def test_crlf_boundary_locations_follow_normalized_lines(self) -> None:
+        rule = Rule(
+            rule_id="CUSTOM999",
+            name="CR marker",
+            category="custom",
+            severity="high",
+            pattern=re.compile(r"\r"),
+            replacement="[R]",
+            specificity=1,
+        )
+        result = sanitize("safe\r\nnext", [rule])
+        finding = result.findings[0]
+        self.assertEqual(finding.location.start.line, 1)
+        self.assertEqual(finding.location.start.column, 5)
+        self.assertEqual(finding.location.end.line, 2)
+        self.assertEqual(finding.location.end.column, 1)
 
 
 class TestOverlapHandling(unittest.TestCase):
