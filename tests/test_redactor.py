@@ -89,6 +89,14 @@ class TestSanitizeBasics(unittest.TestCase):
                 self.assertEqual(second.cleaned_text, first.cleaned_text)
                 self.assertEqual(second.findings, [])
 
+    def test_basic_auth_redaction_is_idempotent(self) -> None:
+        first = sanitize("Authorization: Basic ZGVtbzpzZWNyZXQ=", get_rules())
+        second = sanitize(first.cleaned_text, get_rules())
+        self.assertEqual(first.cleaned_text, "Authorization: Basic [REDACTED]")
+        self.assertEqual([finding.rule_id for finding in first.findings], ["SC021"])
+        self.assertEqual(second.cleaned_text, first.cleaned_text)
+        self.assertEqual(second.findings, [])
+
 
 class TestFindingMetadata(unittest.TestCase):
     def test_key_value_finding_metadata(self) -> None:

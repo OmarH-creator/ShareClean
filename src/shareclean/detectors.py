@@ -42,6 +42,7 @@ _PEM_PRIVATE_KEY_HINTS = _hints("-----begin", "private key", "-----end")
 _CONNECTION_STRING_HINTS = _hints("://")
 _URL_USERINFO_HINTS = _hints("://")
 _BEARER_TOKEN_HINTS = _hints("authorization", "bearer")
+_BASIC_AUTH_HINTS = _hints("authorization")
 _KEY_VALUE_SECRET_HINTS = _hints(
     "authorization",
     "bearer",
@@ -298,6 +299,11 @@ _CONNECTION_STRING_PATTERN = re.compile(
 
 _BEARER_TOKEN_PATTERN = re.compile(
     r"\bauthorization\s*[:=]\s*bearer\s+(?P<value>[^\s,;]+)",
+    re.IGNORECASE,
+)
+
+_BASIC_AUTH_PATTERN = re.compile(
+    r"\bauthorization\s*[:=]\s*basic\s+(?P<value>[^\s,;#}\]]+)",
     re.IGNORECASE,
 )
 
@@ -663,6 +669,29 @@ def _bearer_token_rule(redaction_label: str) -> Rule:
         specificity=80,
         redact_span=_group_span("value"),
         prefilter_literals=_BEARER_TOKEN_HINTS,
+    )
+
+
+def _basic_auth_rule(redaction_label: str) -> Rule:
+    def is_valid(match: re.Match[str]) -> bool:
+        return not _already_redacted_group_value(
+            match,
+            "value",
+            redaction_label,
+            _BARE_VALUE_TERMINATORS,
+        )
+
+    return Rule(
+        rule_id="SC021",
+        name="HTTP Basic auth",
+        category="credential",
+        severity="high",
+        pattern=_BASIC_AUTH_PATTERN,
+        replacement=redaction_label,
+        specificity=79,
+        redact_span=_group_span("value"),
+        is_valid=is_valid,
+        prefilter_literals=_BASIC_AUTH_HINTS,
     )
 
 
@@ -1062,6 +1091,7 @@ def get_rules(
         _webhook_url_rule(),
         _provider_token_rule(redaction_label),
         _bearer_token_rule(redaction_label),
+        _basic_auth_rule(redaction_label),
         _cookie_secret_rule(redaction_label),
         _url_query_secret_rule(redaction_label),
         _container_secret_rule(redaction_label),

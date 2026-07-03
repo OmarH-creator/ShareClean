@@ -127,7 +127,7 @@ def _add_config_options(parser: argparse.ArgumentParser) -> None:
         metavar="TEXT",
         help=(
             "Replacement text for generic secrets such as passwords, API keys, "
-            f"Bearer tokens, and connection string passwords. Default: "
+            f"Bearer tokens, HTTP Basic auth headers, and connection string passwords. Default: "
             f"{DEFAULT_REDACTION_LABEL!r}."
         ),
     )

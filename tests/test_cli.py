@@ -52,7 +52,7 @@ class TestVersionFlag(unittest.TestCase):
             with self.assertRaises(SystemExit) as ctx:
                 main()
         self.assertEqual(ctx.exception.code, 0)
-        self.assertIn("shareclean 0.3.7", stdout.getvalue())
+        self.assertIn("shareclean 0.3.8", stdout.getvalue())
         self.assertEqual(stderr.getvalue(), "")
 
 
@@ -350,6 +350,14 @@ class TestCheckMode(unittest.TestCase):
         path = _write_tempfile("https://user:password@host/path\n")
         try:
             code, _out, _err = run_cli("--check", "--fail-on", "rule:SC020", path)
+            self.assertEqual(code, 1)
+        finally:
+            os.unlink(path)
+
+    def test_fail_on_basic_auth_rule(self) -> None:
+        path = _write_tempfile("Authorization: Basic ZGVtbzpzZWNyZXQ=\n")
+        try:
+            code, _out, _err = run_cli("--check", "--fail-on", "rule:SC021", path)
             self.assertEqual(code, 1)
         finally:
             os.unlink(path)

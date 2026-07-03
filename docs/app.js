@@ -5,6 +5,7 @@ const samples = {
 2026-07-01 DEBUG api_key=fake-api-key-12345
 2026-07-01 INFO  Contact user@example.com for support
 2026-07-01 DEBUG Authorization: Bearer fake-bearer-token-xyz
+2026-07-01 DEBUG Authorization: Basic ZGVtbzpzZWNyZXQ=
 2026-07-01 DEBUG Cookie: sessionid=fake-session; theme=light
 2026-07-01 DEBUG callback=https://example.com/callback?token=fake-url-token&safe=1
 2026-07-01 DEBUG service_ip=192.168.1.20`,
@@ -57,6 +58,13 @@ const rules = [
     id: "SC002",
     category: "token",
     pattern: /(\bauthorization\s*[:=]\s*bearer\s+)([^\s,;]+)/gi,
+    replacement: (_match, captures) => `${captures[0]}${genericLabel()}`,
+  },
+  {
+    id: "SC021",
+    category: "credential",
+    pattern: /(\bauthorization\s*[:=]\s*basic\s+)([^\s,;#}\]]+)/gi,
+    isValid: (_match, captures) => !isRedactionPlaceholderValue(captures[1]),
     replacement: (_match, captures) => `${captures[0]}${genericLabel()}`,
   },
   {

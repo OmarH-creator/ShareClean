@@ -43,6 +43,7 @@ class TestStableRuleMetadata(unittest.TestCase):
         self.assertIn(("SC018", "pii_hardware", "low"), metadata)
         self.assertIn(("SC019", "credential", "high"), metadata)
         self.assertIn(("SC020", "credential", "high"), metadata)
+        self.assertIn(("SC021", "credential", "high"), metadata)
 
     def test_email_rule_can_be_disabled(self) -> None:
         ids = [rule.rule_id for rule in get_rules(redact_email=False)]
@@ -152,6 +153,12 @@ class TestDetectorRedaction(unittest.TestCase):
         self.assertEqual(
             _sanitize_with_rule("SC002", "Authorization: Bearer fake-token"),
             "Authorization: Bearer [REDACTED]",
+        )
+
+    def test_basic_auth_redacted(self) -> None:
+        self.assertEqual(
+            _sanitize_with_rule("SC021", "Authorization: Basic ZGVtbzpzZWNyZXQ="),
+            "Authorization: Basic [REDACTED]",
         )
 
     def test_jwt_like_token_redacted(self) -> None:
