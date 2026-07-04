@@ -26,7 +26,7 @@ Authorization: Bearer [REDACTED]
 callback=https://example.com/callback?token=[REDACTED]&safe=1
 ```
 
-[Try the browser playground](https://omarh-creator.github.io/ShareClean/) · [View on GitHub](https://github.com/OmarH-creator/ShareClean) · [Install from PyPI](https://pypi.org/project/shareclean/)
+[Try the browser playground](https://omarh-creator.github.io/ShareClean/) · [Install from PyPI](https://pypi.org/project/shareclean/)
 
 ![ShareClean browser playground demo](docs/assets/shareclean-showcase.gif)
 
