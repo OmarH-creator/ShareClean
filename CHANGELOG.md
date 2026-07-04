@@ -6,6 +6,12 @@ This project follows a simple release format inspired by Keep a Changelog and us
 
 ## Unreleased
 
+## 0.3.13 - 2026-07-05
+
+### Changed
+
+- Made private IP, phone, and MAC redaction enabled by default across the CLI, library defaults, and browser demo.
+
 ## 0.3.12 - 2026-07-04
 
 ### Fixed

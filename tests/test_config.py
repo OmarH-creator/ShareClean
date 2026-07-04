@@ -16,7 +16,9 @@ class TestConfigDiscovery(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             config = load_config(environ={}, start=Path(tmp))
         self.assertTrue(config.redact_email)
-        self.assertFalse(config.redact_private_ip)
+        self.assertTrue(config.redact_private_ip)
+        self.assertTrue(config.redact_phone)
+        self.assertTrue(config.redact_mac_address)
         self.assertEqual(config.profile, "default")
 
     def test_nearest_config_wins_without_parent_merge(self) -> None:
@@ -25,7 +27,7 @@ class TestConfigDiscovery(unittest.TestCase):
             child = root / "child"
             child.mkdir()
             (root / ".shareclean.toml").write_text(
-                "redact_private_ip = true\n",
+                "redact_phone = false\n",
                 encoding="utf-8",
             )
             (child / ".shareclean.toml").write_text(
@@ -34,7 +36,8 @@ class TestConfigDiscovery(unittest.TestCase):
             )
             config = load_config(environ={}, start=child)
         self.assertFalse(config.redact_email)
-        self.assertFalse(config.redact_private_ip)
+        self.assertTrue(config.redact_private_ip)
+        self.assertTrue(config.redact_phone)
 
     def test_pyproject_counts_only_with_tool_shareclean(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -142,7 +145,9 @@ class TestEnvironmentParsing(unittest.TestCase):
             ):
                 config = load_config(environ={}, start=Path(tmp))
         self.assertTrue(config.redact_email)
-        self.assertFalse(config.redact_private_ip)
+        self.assertTrue(config.redact_private_ip)
+        self.assertTrue(config.redact_phone)
+        self.assertTrue(config.redact_mac_address)
 
     def test_boolean_environment_values(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

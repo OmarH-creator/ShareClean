@@ -1172,9 +1172,9 @@ def _custom_flags(value: str) -> int:
 def get_rules(
     *,
     redact_email: bool = True,
-    redact_private_ip: bool = False,
-    redact_phone: bool = False,
-    redact_mac_address: bool = False,
+    redact_private_ip: bool = True,
+    redact_phone: bool = True,
+    redact_mac_address: bool = True,
     redaction_label: str = DEFAULT_REDACTION_LABEL,
     custom_patterns: list[dict[str, str]] | None = None,
 ) -> list[Rule]:

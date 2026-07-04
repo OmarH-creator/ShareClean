@@ -17,11 +17,7 @@ def _sanitize_with_rule(rule_id: str, text: str, **kwargs: object) -> str:
 
 class TestStableRuleMetadata(unittest.TestCase):
     def test_all_shipped_rules_have_stable_ids_categories_and_severity(self) -> None:
-        rules = get_rules(
-            redact_private_ip=True,
-            redact_phone=True,
-            redact_mac_address=True,
-        )
+        rules = get_rules()
         metadata = {(rule.rule_id, rule.category, rule.severity) for rule in rules}
         self.assertIn(("SC001", "credential", "high"), metadata)
         self.assertIn(("SC002", "token", "high"), metadata)
@@ -49,22 +45,22 @@ class TestStableRuleMetadata(unittest.TestCase):
         ids = [rule.rule_id for rule in get_rules(redact_email=False)]
         self.assertNotIn("SC005", ids)
 
-    def test_private_ip_rule_is_opt_in(self) -> None:
-        self.assertNotIn("SC007", [rule.rule_id for rule in get_rules()])
-        self.assertIn(
+    def test_private_ip_rule_is_enabled_by_default(self) -> None:
+        self.assertIn("SC007", [rule.rule_id for rule in get_rules()])
+        self.assertNotIn(
             "SC007",
-            [rule.rule_id for rule in get_rules(redact_private_ip=True)],
+            [rule.rule_id for rule in get_rules(redact_private_ip=False)],
         )
 
-    def test_phone_rule_is_opt_in(self) -> None:
-        self.assertNotIn("SC017", [rule.rule_id for rule in get_rules()])
-        self.assertIn("SC017", [rule.rule_id for rule in get_rules(redact_phone=True)])
+    def test_phone_rule_is_enabled_by_default(self) -> None:
+        self.assertIn("SC017", [rule.rule_id for rule in get_rules()])
+        self.assertNotIn("SC017", [rule.rule_id for rule in get_rules(redact_phone=False)])
 
-    def test_mac_address_rule_is_opt_in(self) -> None:
-        self.assertNotIn("SC018", [rule.rule_id for rule in get_rules()])
-        self.assertIn(
+    def test_mac_address_rule_is_enabled_by_default(self) -> None:
+        self.assertIn("SC018", [rule.rule_id for rule in get_rules()])
+        self.assertNotIn(
             "SC018",
-            [rule.rule_id for rule in get_rules(redact_mac_address=True)],
+            [rule.rule_id for rule in get_rules(redact_mac_address=False)],
         )
 
 
@@ -262,11 +258,14 @@ class TestDetectorRedaction(unittest.TestCase):
             "[PRIVATE-IP] [PRIVATE-IP] [PRIVATE-IP]",
         )
 
-    def test_private_ip_preserved_by_default(self) -> None:
+    def test_private_ip_redacted_by_default(self) -> None:
         text = "192.168.1.25 10.0.0.42 172.16.15.90 fd12:3456:789a::1"
         result = sanitize(text, get_rules())
-        self.assertEqual(result.cleaned_text, text)
-        self.assertEqual(result.findings, [])
+        self.assertEqual(
+            result.cleaned_text,
+            "[PRIVATE-IP] [PRIVATE-IP] [PRIVATE-IP] [PRIVATE-IP]",
+        )
+        self.assertEqual([finding.rule_id for finding in result.findings], ["SC007", "SC007", "SC007", "SC007"])
 
     def test_invalid_private_ip_is_not_redacted(self) -> None:
         self.assertEqual(
@@ -436,11 +435,11 @@ class TestDetectorRedaction(unittest.TestCase):
             "Call [PHONE REDACTED]",
         )
 
-    def test_phone_number_preserved_by_default(self) -> None:
+    def test_phone_number_redacted_by_default(self) -> None:
         text = "Call +1 555-010-1234"
         result = sanitize(text, get_rules())
-        self.assertEqual(result.cleaned_text, text)
-        self.assertEqual(result.findings, [])
+        self.assertEqual(result.cleaned_text, "Call [PHONE REDACTED]")
+        self.assertEqual([finding.rule_id for finding in result.findings], ["SC017"])
 
     def test_mac_address_redacted_when_enabled(self) -> None:
         self.assertEqual(

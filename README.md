@@ -76,7 +76,7 @@ ShareClean never overwrites the input file in place.
 - URL query secrets such as `?token=...`
 - Common secret-looking CLI arguments such as `--token` and `--password`
 - Email addresses and local usernames in Windows, Linux, macOS, and WSL paths
-- Optional private IPs, phone numbers, MAC addresses, and your own custom regex rules
+- Private IPs, phone numbers, MAC addresses, and your own custom regex rules
 
 It aims to preserve the useful parts of the text. For example, it keeps a database host and name while replacing only the password.
 
@@ -115,6 +115,8 @@ shareclean app.log --private-ip
 shareclean app.log --phone
 shareclean app.log --custom-pattern "EMP-[0-9]{6}"
 ```
+
+Private IP, phone, and MAC redaction are enabled by default; use the corresponding `--no-*` flags if you want to turn them off.
 
 ## Safe reports, not secret previews
 

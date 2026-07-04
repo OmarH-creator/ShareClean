@@ -52,7 +52,7 @@ class TestVersionFlag(unittest.TestCase):
             with self.assertRaises(SystemExit) as ctx:
                 main()
         self.assertEqual(ctx.exception.code, 0)
-        self.assertIn("shareclean 0.3.12", stdout.getvalue())
+        self.assertIn("shareclean 0.3.13", stdout.getvalue())
         self.assertEqual(stderr.getvalue(), "")
 
 
@@ -171,10 +171,19 @@ class TestRedactionFlags(unittest.TestCase):
         finally:
             os.unlink(path)
 
-    def test_private_ip_preserved_without_flag(self) -> None:
+    def test_private_ip_redacted_by_default(self) -> None:
         path = _write_tempfile("Server: 192.168.1.25\n")
         try:
             code, out, _err = run_cli(path)
+            self.assertEqual(code, 0)
+            self.assertIn("[PRIVATE-IP]", out)
+        finally:
+            os.unlink(path)
+
+    def test_no_redact_private_ip_flag_preserves_private_ip(self) -> None:
+        path = _write_tempfile("Server: 192.168.1.25\n")
+        try:
+            code, out, _err = run_cli("--no-redact-private-ip", path)
             self.assertEqual(code, 0)
             self.assertIn("192.168.1.25", out)
         finally:
@@ -198,12 +207,30 @@ class TestRedactionFlags(unittest.TestCase):
         finally:
             os.unlink(path)
 
-    def test_phone_preserved_without_flag(self) -> None:
+    def test_phone_redacted_by_default(self) -> None:
         path = _write_tempfile("Call +1 555-010-1234\n")
         try:
             code, out, _err = run_cli(path)
             self.assertEqual(code, 0)
+            self.assertIn("[PHONE REDACTED]", out)
+        finally:
+            os.unlink(path)
+
+    def test_no_redact_phone_flag_preserves_phone(self) -> None:
+        path = _write_tempfile("Call +1 555-010-1234\n")
+        try:
+            code, out, _err = run_cli("--no-redact-phone", path)
+            self.assertEqual(code, 0)
             self.assertIn("+1 555-010-1234", out)
+        finally:
+            os.unlink(path)
+
+    def test_mac_address_redacted_by_default(self) -> None:
+        path = _write_tempfile("mac=00:11:22:33:44:55\n")
+        try:
+            code, out, _err = run_cli(path)
+            self.assertEqual(code, 0)
+            self.assertIn("[MAC REDACTED]", out)
         finally:
             os.unlink(path)
 
@@ -213,6 +240,15 @@ class TestRedactionFlags(unittest.TestCase):
             code, out, _err = run_cli("--redact-mac-address", path)
             self.assertEqual(code, 0)
             self.assertIn("[MAC REDACTED]", out)
+        finally:
+            os.unlink(path)
+
+    def test_no_redact_mac_address_flag_preserves_mac(self) -> None:
+        path = _write_tempfile("mac=00:11:22:33:44:55\n")
+        try:
+            code, out, _err = run_cli("--no-redact-mac-address", path)
+            self.assertEqual(code, 0)
+            self.assertIn("00:11:22:33:44:55", out)
         finally:
             os.unlink(path)
 
@@ -415,6 +451,9 @@ class TestConfigShow(unittest.TestCase):
         self.assertEqual(code, 0)
         data = json.loads(out)
         self.assertTrue(data["redact_email"])
+        self.assertTrue(data["redact_private_ip"])
+        self.assertTrue(data["redact_phone"])
+        self.assertTrue(data["redact_mac_address"])
         self.assertEqual(data["profile"], "default")
         self.assertEqual(err, "")
 
