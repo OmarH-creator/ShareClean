@@ -3,12 +3,8 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta
-      name="description"
-      content="ShareClean cleans developer output before you share it. Try the local browser demo with fake logs, stack traces, URLs, and secrets."
-    >
-    <meta name="theme-color" content="#0d1117">
-    <title>ShareClean - Clean developer output before you share it</title>
+    <meta name="description" content="Try ShareClean in your browser: clean common secrets and personal data from developer output before sharing.">
+    <title>ShareClean - Clean developer output before sharing</title>
     <link rel="stylesheet" href="./styles.css">
   </head>
   <body>
@@ -18,78 +14,88 @@
           <span class="brand-mark" aria-hidden="true">SC</span>
           <span>ShareClean</span>
         </a>
-
         <div class="nav-links">
           <a href="#playground">Playground</a>
-          <a href="#how-it-works">How it works</a>
-          <a href="#install">Install</a>
+          <a href="#rules">Rules</a>
+          <a href="https://github.com/OmarH-creator/ShareClean/releases/latest">Install</a>
           <a href="https://github.com/OmarH-creator/ShareClean">GitHub</a>
-          <a class="nav-cta" href="#playground">Try it</a>
         </div>
       </nav>
     </header>
 
     <main id="top">
-      <section class="hero">
+      <section class="hero" aria-labelledby="hero-title">
         <div class="hero-copy">
           <p class="eyebrow">Before you paste it somewhere</p>
-          <h1>Clean it before you share it.</h1>
+          <h1 id="hero-title">Clean it before you share it.</h1>
           <p class="hero-text">
-            ShareClean removes common secrets and personal details from logs,
-            stack traces, config snippets, URLs, headers, and terminal output
-            before you paste them into GitHub issues, Slack, support tickets,
-            documentation, or AI chats.
+            Clean logs, stack traces, config snippets, and terminal output before
+            they leave your machine for an issue, ticket, chat, or AI tool.
           </p>
-
           <div class="hero-actions">
-            <a class="button primary" href="#playground">Try it with fake text</a>
-            <a class="button secondary" href="https://github.com/OmarH-creator/ShareClean">
-              View on GitHub
-            </a>
+            <a class="button primary" href="#playground">Try the playground</a>
+            <a class="button secondary" href="https://github.com/OmarH-creator/ShareClean/releases/latest">Get the latest release</a>
           </div>
-
-          <p class="hero-trust">Runs locally &middot; No account &middot; No API key &middot; No telemetry</p>
+          <dl class="proof-strip" aria-label="Project highlights">
+            <div>
+              <dt>Local</dt>
+              <dd>runs on your machine</dd>
+            </div>
+            <div>
+              <dt>0</dt>
+              <dd>network calls</dd>
+            </div>
+            <div>
+              <dt>Keeps</dt>
+              <dd>useful context</dd>
+            </div>
+          </dl>
         </div>
 
-        <aside class="playground-shell" id="playground" aria-labelledby="playground-title">
-          <div class="playground-top">
-            <div>
-              <p class="eyebrow">Live playground</p>
-              <h2 id="playground-title">Paste fake text. Get a cleaned copy.</h2>
-            </div>
-            <p class="playground-note">Use fake text only</p>
+        <div class="hero-showcase" aria-label="ShareClean terminal preview">
+          <div class="terminal-chrome">
+            <span></span><span></span><span></span>
+            <p>shareclean --report</p>
           </div>
-
-          <div class="scenario-chips" role="toolbar" aria-label="Sample scenarios">
-            <button class="scenario-chip is-active" type="button" data-scenario="default">
-              Default sample
-            </button>
-            <button class="scenario-chip" type="button" data-scenario="apiLog">API log</button>
-            <button class="scenario-chip" type="button" data-scenario="stackTrace">Stack trace</button>
-            <button class="scenario-chip" type="button" data-scenario="envFile">.env file</button>
-            <button class="scenario-chip" type="button" data-scenario="curlCommand">curl command</button>
-            <button class="scenario-chip" type="button" data-scenario="kubernetesYaml">Kubernetes YAML</button>
-            <button class="scenario-chip" type="button" data-scenario="dockerCommand">Docker command</button>
-            <button class="scenario-chip" type="button" data-scenario="urlWithToken">URL with token</button>
+          <div class="terminal-body">
+            <p><span class="prompt">$</span> cat app.log | shareclean --report</p>
+            <p>user=<mark>[EMAIL REDACTED]</mark></p>
+            <p>password=<mark>[REDACTED]</mark></p>
+            <p>postgresql://app:<mark>[REDACTED]</mark>@db/app</p>
+            <p class="terminal-muted">3 replacement(s) made.</p>
           </div>
+          <div class="scan-card" aria-hidden="true">
+            <span class="scan-line"></span>
+            <strong>Review before sharing</strong>
+            <small>No secrets stored. No telemetry sent.</small>
+          </div>
+        </div>
+      </section>
 
-          <div class="playground-controls" aria-label="Playground controls">
-            <button class="control-button" id="loadSampleButton" type="button">Load sample</button>
-            <button class="control-button" id="clearButton" type="button">Clear</button>
-            <button class="control-button primary" id="copyButton" type="button">Copy cleaned output</button>
+      <section id="playground" class="playground" aria-labelledby="playground-title">
+        <div class="section-heading">
+          <p class="eyebrow">Interactive browser demo</p>
+          <h2 id="playground-title">Paste fake text. See what gets cleaned.</h2>
+          <p>
+            The playground runs entirely in your browser and closely follows the
+            CLI's default rules. The command line tool remains the source of truth.
+          </p>
+        </div>
 
+        <div class="tool-shell">
+          <div class="toolbar" aria-label="Playground controls">
+            <label class="select-label" for="scenarioSelect">Sample</label>
+            <select id="scenarioSelect" aria-label="Sample input">
+              <option value="apiLog">API log</option>
+              <option value="stackTrace">Stack trace</option>
+              <option value="envSnippet">Env snippet</option>
+            </select>
+            <button class="control-button" id="sampleButton" type="button">Load</button>
+            <button class="control-button" id="copyButton" type="button">Copy output</button>
             <label class="label-control" for="redactionLabel">
-              <span>Redaction label</span>
-              <input
-                id="redactionLabel"
-                type="text"
-                value="[REDACTED]"
-                maxlength="40"
-                spellcheck="false"
-                autocomplete="off"
-              >
+              <span>Label</span>
+              <input id="redactionLabel" type="text" value="[REDACTED]" maxlength="40" spellcheck="false">
             </label>
-
             <label class="toggle">
               <input id="emailToggle" type="checkbox" checked>
               <span>Email</span>
@@ -98,253 +104,77 @@
               <input id="privateIpToggle" type="checkbox" checked>
               <span>Private IP</span>
             </label>
-            <label class="toggle">
-              <input id="phoneToggle" type="checkbox" checked>
-              <span>Phone</span>
-            </label>
-            <label class="toggle">
-              <input id="macToggle" type="checkbox" checked>
-              <span>MAC</span>
-            </label>
-
-            <p class="copy-status" id="copyStatus" aria-live="polite"></p>
+            <p class="toolbar-status" id="copyStatus" aria-live="polite"></p>
           </div>
 
-          <div class="summary-strip" aria-live="polite">
-            <strong id="riskyValueCount">0 risky values cleaned</strong>
-            <span id="browserSubsetNote">
-              The browser demo shows a curated subset of ShareClean&apos;s rules.
-              The CLI is the source of truth.
-            </span>
+          <div class="stats-row" aria-label="Sanitizer summary">
+            <div>
+              <span>Replacements</span>
+              <strong id="replacementCount">0</strong>
+            </div>
+            <div>
+              <span>Lines scanned</span>
+              <strong id="lineCount">0</strong>
+            </div>
+            <div class="score">
+              <span id="riskLabel">Clean</span>
+              <div class="score-track" aria-hidden="true">
+                <span id="scoreBar"></span>
+              </div>
+            </div>
           </div>
 
           <div class="editor-grid">
-            <label class="pane input-pane" for="inputText">
-              <div class="pane-heading">
-                <span>Input</span>
-                <small>Use fake text only</small>
-              </div>
-              <textarea
-                id="inputText"
-                spellcheck="false"
-                aria-describedby="browserSubsetNote"
-              ></textarea>
+            <label class="pane">
+              <span>Input</span>
+              <textarea id="inputText" spellcheck="false"></textarea>
             </label>
 
-            <section class="pane output-pane" aria-labelledby="output-title">
-              <div class="pane-heading">
-                <span id="output-title">Cleaned output</span>
-                <small>Live sanitized result</small>
+            <div class="pane output-pane">
+              <div class="pane-title">
+                <span>Sanitized output</span>
+                <strong id="replacementSummary">0 replacement(s)</strong>
               </div>
-              <pre tabindex="0" aria-label="Cleaned output"><code id="outputText"></code></pre>
-            </section>
+              <pre tabindex="0"><code id="outputText"></code></pre>
+            </div>
           </div>
 
-          <section class="findings-panel" aria-labelledby="findings-title">
-            <div class="pane-heading">
+          <div class="findings-panel" aria-labelledby="findings-title">
+            <div class="pane-title">
               <h3 id="findings-title">Findings</h3>
-              <span id="findingSummary">No risky values yet.</span>
+              <span id="safetyStatus">No sensitive patterns found.</span>
             </div>
             <ul id="findingsList"></ul>
-          </section>
-
-          <p class="rules-note" id="rules">
-            Browser demo rules: SC004 connection-string password, SC002 bearer
-            token, SC012 session cookie, SC011 URL query secret, SC005 email
-            address, SC007 private IP address, SC017 phone number, and SC018
-            MAC address.
-          </p>
-        </aside>
-      </section>
-
-      <section class="trust-strip" aria-label="Project trust strip">
-        <span>Local-first</span>
-        <span>No uploads</span>
-        <span>No telemetry</span>
-        <span>Open source</span>
-        <span>Keeps useful context</span>
-      </section>
-
-      <section id="why" class="content-section" aria-labelledby="why-title">
-        <div class="section-heading">
-          <p class="eyebrow">Why ShareClean exists</p>
-          <h2 id="why-title">The problem is often not committing a secret. It is pasting one.</h2>
+          </div>
         </div>
+      </section>
 
-        <div class="why-grid">
-          <article class="content-card">
-            <p>
-              Developers paste logs, config snippets, curl commands, stack
-              traces, and terminal output into GitHub issues, Slack, support
-              tickets, documentation, and AI chats.
-            </p>
-            <p>
-              Those snippets can contain passwords, tokens, connection strings,
-              email addresses, private IPs, and local usernames.
-            </p>
-            <p class="callout-text">
-              ShareClean is a quick cleanup step before that text leaves your
-              machine.
-            </p>
+      <section id="rules" class="rules" aria-labelledby="rules-title">
+        <div class="section-heading">
+          <p class="eyebrow">What it looks for</p>
+          <h2 id="rules-title">Common risky bits, useful context kept.</h2>
+        </div>
+        <div class="rules-grid">
+          <article>
+            <span class="rule-accent"></span>
+            <h3>Secrets</h3>
+            <p>Passwords, provider API keys, tokens, client secrets, SAML, cookies, and JWT-like values.</p>
           </article>
-
-          <article class="content-card muted-card">
-            <p>Repository scanners help after secrets reach a repository.</p>
-            <p>ShareClean helps before you share the text.</p>
+          <article>
+            <span class="rule-accent amber"></span>
+            <h3>Connection Strings</h3>
+            <p>Only the password segment is replaced, leaving host and database details intact.</p>
           </article>
-        </div>
-      </section>
-
-      <section id="scenarios" class="content-section" aria-labelledby="scenarios-title">
-        <div class="section-heading">
-          <p class="eyebrow">Sample scenarios</p>
-          <h2 id="scenarios-title">Realistic fake examples you can load in one click.</h2>
-          <p>
-            These examples keep the developer context intact while showing what
-            gets cleaned. Everything is intentionally fake.
-          </p>
-        </div>
-
-        <div class="scenario-grid">
-          <button class="scenario-card" type="button" data-scenario="apiLog">
-            <strong>API log</strong>
-            <span>Bearer token, email address, and private IP.</span>
-          </button>
-          <button class="scenario-card" type="button" data-scenario="stackTrace">
-            <strong>Stack trace</strong>
-            <span>Database password, local username, and email.</span>
-          </button>
-          <button class="scenario-card" type="button" data-scenario="envFile">
-            <strong>.env file</strong>
-            <span>API key, database URL, and Redis password.</span>
-          </button>
-          <button class="scenario-card" type="button" data-scenario="curlCommand">
-            <strong>curl command</strong>
-            <span>Bearer token, session cookie, and JSON secret.</span>
-          </button>
-          <button class="scenario-card" type="button" data-scenario="kubernetesYaml">
-            <strong>Kubernetes YAML</strong>
-            <span>Secret data in a config file.</span>
-          </button>
-          <button class="scenario-card" type="button" data-scenario="dockerCommand">
-            <strong>Docker command</strong>
-            <span>CLI password on a login command.</span>
-          </button>
-          <button class="scenario-card" type="button" data-scenario="urlWithToken">
-            <strong>URL with token</strong>
-            <span>Query-string token with safe context kept.</span>
-          </button>
-        </div>
-      </section>
-
-      <section id="how-it-works" class="content-section" aria-labelledby="how-title">
-        <div class="section-heading">
-          <p class="eyebrow">How it works</p>
-          <h2 id="how-title">Three small steps. No extra infrastructure.</h2>
-        </div>
-
-        <ol class="steps-grid">
-          <li class="step-card">
-            <span class="step-number">1</span>
-            <h3>Paste or pipe developer output</h3>
-            <p>Logs, stack traces, config snippets, URLs, headers, and terminal output.</p>
-          </li>
-          <li class="step-card">
-            <span class="step-number">2</span>
-            <h3>ShareClean finds risky parts</h3>
-            <p>It checks for common secrets and privacy-sensitive values.</p>
-          </li>
-          <li class="step-card">
-            <span class="step-number">3</span>
-            <h3>Copy the cleaned version</h3>
-            <p>Keep useful context while removing risky parts.</p>
-          </li>
-        </ol>
-      </section>
-
-      <section id="install" class="content-section" aria-labelledby="install-title">
-        <div class="section-heading">
-          <p class="eyebrow">Install</p>
-          <h2 id="install-title">Use it from your terminal.</h2>
-        </div>
-
-        <div class="install-card">
-          <div class="command-head">
-            <div>
-              <p class="command-label">Primary command</p>
-              <strong>pipx install shareclean</strong>
-            </div>
-            <button class="small-button" id="copyInstallButton" type="button">Copy</button>
-          </div>
-          <pre tabindex="0" aria-label="Installation command"><code id="installCommand">pipx install shareclean</code></pre>
-          <p class="copy-status install-status" id="installCopyStatus" aria-live="polite"></p>
-
-          <div class="command-list" aria-label="Common CLI commands">
-            <div class="command-item">
-              <code>shareclean app.log</code>
-            </div>
-            <div class="command-item">
-              <code>cat app.log | shareclean</code>
-            </div>
-            <div class="command-item">
-              <code>shareclean app.log --report</code>
-            </div>
-            <div class="command-item">
-              <code>shareclean app.log --check</code>
-            </div>
-          </div>
-
-          <p class="install-footnote">
-            <a href="https://github.com/OmarH-creator/ShareClean">View full CLI docs on GitHub</a>
-            <span>Latest release: <a href="https://github.com/OmarH-creator/ShareClean/releases/latest">latest</a></span>
-          </p>
-        </div>
-      </section>
-
-      <section id="limitations" class="content-section" aria-labelledby="limitations-title">
-        <div class="section-heading">
-          <p class="eyebrow">Honest limitations</p>
-          <h2 id="limitations-title">Useful, not magic.</h2>
-        </div>
-
-        <div class="content-card">
-          <p>
-            ShareClean is pattern-based. It can miss unusual formats and may
-            sometimes redact harmless text that resembles a secret.
-          </p>
-          <p>Use it as a safety layer before sharing, not as a guarantee.</p>
-          <p>
-            For repository history and committed secrets, also use tools such as
-            GitHub Secret Scanning, Gitleaks, or TruffleHog.
-          </p>
-        </div>
-      </section>
-
-      <section id="contribute" class="content-section" aria-labelledby="contribute-title">
-        <div class="section-heading">
-          <p class="eyebrow">Contribution</p>
-          <h2 id="contribute-title">Try to break it.</h2>
-        </div>
-
-        <div class="content-card">
-          <p>
-            The most useful feedback is a clearly fake example that ShareClean
-            misses, over-redacts, or damages.
-          </p>
-          <p>
-            Open an issue with fake logs, fake configs, fake URLs, fake headers,
-            or fake terminal output.
-          </p>
-
-          <div class="contribute-actions">
-            <a class="button primary" href="https://github.com/OmarH-creator/ShareClean/issues/new/choose">
-              Open an issue
-            </a>
-            <a class="button secondary" href="#rules">View rules</a>
-            <a class="button secondary" href="https://github.com/OmarH-creator/ShareClean">
-              View source
-            </a>
-          </div>
+          <article>
+            <span class="rule-accent blue"></span>
+            <h3>People and Paths</h3>
+            <p>Email addresses and local usernames in Windows, Linux, macOS, and WSL paths.</p>
+          </article>
+          <article>
+            <span class="rule-accent coral"></span>
+            <h3>Privacy controls</h3>
+            <p>Private IP redaction is on by default; phone, MAC, and custom regex redaction are available in the CLI for stricter output.</p>
+          </article>
         </div>
       </section>
     </main>
