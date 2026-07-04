@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Try ShareClean in your browser: redact secrets and personal data from logs before sharing.">
-    <title>ShareClean - Local-first log sanitizer</title>
+    <meta name="description" content="Try ShareClean in your browser: clean common secrets and personal data from developer output before sharing.">
+    <title>ShareClean - Clean developer output before sharing</title>
     <link rel="stylesheet" href="./styles.css">
   </head>
   <body>
@@ -26,28 +26,28 @@
     <main id="top">
       <section class="hero" aria-labelledby="hero-title">
         <div class="hero-copy">
-          <p class="eyebrow">Local-first developer safety</p>
-          <h1 id="hero-title">ShareClean</h1>
+          <p class="eyebrow">Before you paste it somewhere</p>
+          <h1 id="hero-title">Clean it before you share it.</h1>
           <p class="hero-text">
             Clean logs, stack traces, config snippets, and terminal output before
-            you paste them into issues, tickets, chats, or AI tools.
+            they leave your machine for an issue, ticket, chat, or AI tool.
           </p>
           <div class="hero-actions">
             <a class="button primary" href="#playground">Try the playground</a>
-            <a class="button secondary" href="https://github.com/OmarH-creator/ShareClean/releases/latest">Get v0.3.12</a>
+            <a class="button secondary" href="https://github.com/OmarH-creator/ShareClean/releases/latest">Get the latest release</a>
           </div>
           <dl class="proof-strip" aria-label="Project highlights">
             <div>
-              <dt>CI</dt>
-              <dd>policy profiles</dd>
+              <dt>Local</dt>
+              <dd>runs on your machine</dd>
             </div>
             <div>
               <dt>0</dt>
               <dd>network calls</dd>
             </div>
             <div>
-              <dt>3.10+</dt>
-              <dd>Python support</dd>
+              <dt>Keeps</dt>
+              <dd>useful context</dd>
             </div>
           </dl>
         </div>
@@ -66,7 +66,7 @@
           </div>
           <div class="scan-card" aria-hidden="true">
             <span class="scan-line"></span>
-            <strong>Ready to share</strong>
+            <strong>Review before sharing</strong>
             <small>No secrets stored. No telemetry sent.</small>
           </div>
         </div>
@@ -75,7 +75,7 @@
       <section id="playground" class="playground" aria-labelledby="playground-title">
         <div class="section-heading">
           <p class="eyebrow">Interactive browser demo</p>
-          <h2 id="playground-title">Paste fake text. Watch risky parts disappear.</h2>
+          <h2 id="playground-title">Paste fake text. See what gets cleaned.</h2>
           <p>
             The playground runs entirely in your browser and closely follows the
             CLI's default rules. The command line tool remains the source of truth.
@@ -151,8 +151,8 @@
 
       <section id="rules" class="rules" aria-labelledby="rules-title">
         <div class="section-heading">
-          <p class="eyebrow">What it redacts</p>
-          <h2 id="rules-title">Focused rules that keep useful context.</h2>
+          <p class="eyebrow">What it looks for</p>
+          <h2 id="rules-title">Common risky bits, useful context kept.</h2>
         </div>
         <div class="rules-grid">
           <article>
@@ -172,7 +172,7 @@
           </article>
           <article>
             <span class="rule-accent coral"></span>
-            <h3>Opt-in IPs</h3>
+            <h3>Opt-in extras</h3>
             <p>Private IP, phone, MAC, and custom regex redaction are available when you want stricter output.</p>
           </article>
         </div>
