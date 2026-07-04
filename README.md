@@ -6,281 +6,139 @@
 [![PyPI](https://img.shields.io/pypi/v/shareclean)](https://pypi.org/project/shareclean/)
 [![Live demo](https://img.shields.io/badge/live-demo-4fd1c5)](https://omarh-creator.github.io/ShareClean/)
 
-Local-first Python CLI for sanitizing logs, stack traces, config snippets, and terminal output before you paste them into GitHub issues, support tickets, Slack, or AI chats.
+## Clean developer output before you share it
 
-ShareClean detects common sensitive values, replaces only the risky portion, and reports safe metadata without storing or printing the original secret. It makes no network calls and sends no telemetry.
+ShareClean is a local-first Python CLI for cleaning logs, stack traces, config snippets, terminal output, URLs, and headers **before** you paste them into a GitHub issue, Slack message, support ticket, or AI chat.
 
-[Try the interactive browser playground](https://omarh-creator.github.io/ShareClean/) to see the redaction rules before installing.
+It looks for common secrets and personal details, replaces only the risky part, and keeps the useful context around it. It runs locally: no account, no API key, no network calls, and no telemetry.
+
+```text
+Before
+------
+DATABASE_URL=postgresql://app:fake-db-password@db.example.com/shareclean
+Authorization: Bearer fake-bearer-token
+callback=https://example.com/callback?token=fake-url-token&safe=1
+
+After
+-----
+DATABASE_URL=postgresql://app:[REDACTED]@db.example.com/shareclean
+Authorization: Bearer [REDACTED]
+callback=https://example.com/callback?token=[REDACTED]&safe=1
+```
+
+[Try the browser playground](https://omarh-creator.github.io/ShareClean/) · [View on GitHub](https://github.com/OmarH-creator/ShareClean) · [Install from PyPI](https://pypi.org/project/shareclean/)
 
 ![ShareClean browser playground demo](docs/assets/shareclean-showcase.gif)
 
-Browser playground shown for illustration; real workflows run locally through the CLI.
+> The playground is for trying fake text in your browser. Real use happens locally through the CLI.
+
+## Why this exists
+
+Repository secret scanners are great for finding secrets that have already reached a repository. ShareClean is for the small moment before that: when you are about to paste developer output somewhere public or semi-public.
+
+Use it when you want to share a broken log, a curl command, a config snippet, or terminal output without manually hunting through it first.
 
 ## Install
-
-With `pipx`:
 
 ```bash
 pipx install shareclean
 ```
 
-From a local checkout:
+Or, from a local checkout:
 
 ```bash
 python -m pip install -e .
 ```
 
-Run without installing from the repository root:
+## Quick start
 
 ```bash
-python -m shareclean --help
+# Print cleaned output to stdout
+shareclean app.log
+
+# Write a cleaned copy
+shareclean app.log --output app.cleaned.log
+
+# Read from stdin
+cat app.log | shareclean
+
+# Get a safe metadata-only report
+shareclean app.log --report
 ```
 
-## Quick Start
+ShareClean never overwrites the input file in place.
+
+## What it helps clean
+
+- Passwords, API keys, access tokens, client secrets, JWT-like values, SAML assertions, cookies, and webhook URLs
+- Connection-string passwords and URL userinfo passwords
+- `Authorization: Bearer ...` and `Authorization: Basic ...` headers
+- URL query secrets such as `?token=...`
+- Common secret-looking CLI arguments such as `--token` and `--password`
+- Email addresses and local usernames in Windows, Linux, macOS, and WSL paths
+- Optional private IPs, phone numbers, MAC addresses, and your own custom regex rules
+
+It aims to preserve the useful parts of the text. For example, it keeps a database host and name while replacing only the password.
+
+## Use it in CI or a hook
+
+Use `--check` when you want the command to fail without writing cleaned output:
 
 ```bash
-shareclean app.log
-shareclean app.log --output app.cleaned.log
-shareclean app.log --report
-shareclean app.log --report --explain
-shareclean app.log --report --report-format json
-shareclean app.log --report --report-format json --explain
 shareclean app.log --check
 shareclean app.log --check --fail-on severity:high
 shareclean app.log --check --fail-on category:token,rule:SC004
-shareclean app.log --check --ignore-for-check category:pii_email
+```
+
+`--check` returns exit code `1` only for findings selected by the check policy.
+
+## Keep a small project policy
+
+You can commit a `.shareclean.toml` file or add `[tool.shareclean]` to `pyproject.toml`:
+
+```toml
+redact_email = true
+redact_private_ip = true
+redaction_label = "[REDACTED]"
+fail_on = ["severity:high"]
+
+custom_patterns = [
+  { name = "Employee ID", pattern = "EMP-[0-9]{6}", category = "credential", severity = "high" },
+]
+```
+
+Useful commands:
+
+```bash
+shareclean config show
 shareclean app.log --private-ip
 shareclean app.log --phone
 shareclean app.log --custom-pattern "EMP-[0-9]{6}"
 ```
 
-`--check` exits `1` only for findings selected by the check policy and never writes sanitized text to stdout.
+## Safe reports, not secret previews
 
-Configured `fail_on` and `ignore_for_check` policies from config files, profiles, or environment variables apply only in `--check` mode. Normal sanitization still redacts and reports findings, but those policies do not change the exit decision unless `--check` is present.
-
-## Configuration
-
-ShareClean supports committed project policy in either `pyproject.toml` or `.shareclean.toml`.
-
-```toml
-[tool.shareclean]
-redact_email = true
-redact_private_ip = false
-redact_phone = false
-redact_mac_address = false
-redaction_label = "[REDACTED]"
-profile = "default"
-custom_patterns = [
-  { name = "Employee ID", pattern = "EMP-[0-9]{6}", category = "credential", severity = "high", description = "Internal employee identifier" },
-  { name = "Tenant", pattern = "tenant=(?P<value>[a-z0-9-]+)", category = "credential", severity = "critical" },
-]
-
-[tool.shareclean.profiles.ci]
-redact_email = true
-redact_private_ip = true
-fail_on = ["severity:high"]
-```
-
-For `.shareclean.toml`, omit the `tool.shareclean` prefix:
-
-```toml
-redact_email = true
-redact_private_ip = false
-redact_phone = false
-redact_mac_address = false
-custom_patterns = [
-  { name = "Employee ID", pattern = "EMP-[0-9]{6}", category = "credential", severity = "high" },
-]
-
-[profiles.ci]
-redact_private_ip = true
-fail_on = ["severity:high"]
-```
-
-Custom patterns may also include an optional `description` field. When `--report --explain` is used, ShareClean includes a safe explanation payload for each finding with the rule name, source, category, severity, and reason.
-
-Config location:
-
-1. `--config PATH`
-2. Nearest project directory containing `.shareclean.toml` or a `pyproject.toml` with `[tool.shareclean]`
-3. Defaults
-
-Auto-discovery walks upward from the current directory until the Git root or filesystem root. It uses only the nearest config directory and never merges parent configs. If `.shareclean.toml` and ShareClean config in `pyproject.toml` exist in the same selected directory, ShareClean exits `2`.
-
-Config precedence:
-
-1. CLI flags
-2. Environment variables
-3. Selected profile values
-4. Base project config
-5. Defaults
-
-Environment variables:
-
-- `SHARECLEAN_REDACT_EMAIL`
-- `SHARECLEAN_REDACT_PRIVATE_IP`
-- `SHARECLEAN_REDACT_PHONE`
-- `SHARECLEAN_REDACT_MAC_ADDRESS`
-- `SHARECLEAN_REDACTION_LABEL`
-- `SHARECLEAN_PROFILE`
-- `SHARECLEAN_FAIL_ON`
-- `SHARECLEAN_IGNORE_FOR_CHECK`
-
-Boolean environment values accept `true`, `1`, `yes`, `on`, `false`, `0`, `no`, and `off`.
-
-Inspect effective configuration without reading input:
+Reports contain rule IDs, categories, severity, locations, and replacement labels. They do **not** include matched values, source snippets, filenames, paths, hashes, or masked previews.
 
 ```bash
-shareclean config show
+shareclean app.log --report
+shareclean app.log --report --report-format json --explain
 ```
 
-## Detection Rules
+## What ShareClean is not
 
-| Rule ID | Detector | Category | Severity |
-|---|---|---|---|
-| `SC001` | Key-value secret | `credential` | `high` |
-| `SC002` | Bearer token | `token` | `high` |
-| `SC003` | JWT-like token | `token` | `high` |
-| `SC004` | Connection-string password | `connection_string` | `critical` |
-| `SC005` | Email address | `pii_email` | `medium` |
-| `SC006` | Local user path | `pii_path` | `medium` |
-| `SC007` | Private IP address | `internal_network` | `medium` |
-| `SC008` | PEM private-key block | `private_key` | `critical` |
-| `SC009` | Known provider API token | `token` | `high` |
-| `SC010` | Webhook URL | `token` | `critical` |
-| `SC011` | URL query secret | `credential` | `high` |
-| `SC012` | Cookie secret | `token` | `high` |
-| `SC013` | CLI secret argument | `credential` | `high` |
-| `SC014` | XML secret element | `credential` | `high` |
-| `SC015` | SAML assertion | `token` | `critical` |
-| `SC016` | Docker or Kubernetes secret | `credential` | `high` |
-| `SC017` | Phone number | `pii_phone` | `medium` |
-| `SC018` | MAC address | `pii_hardware` | `low` |
-| `SC019` | Generic sensitive key-value | `credential` | `high` |
-| `SC020` | URL userinfo password | `credential` | `high` |
-| `SC021` | HTTP Basic auth | `credential` | `high` |
+ShareClean is not a replacement for GitHub Secret Scanning, Gitleaks, TruffleHog, DLP, or source-history scanning. It is a practical last check for text you are about to share.
 
-Private IP detection is off by default; enable it with `--redact-private-ip`, `--private-ip`, or config. When enabled, it covers private IPv4 and IPv6 addresses.
+It is pattern-based, so it can miss unusual formats and can sometimes redact harmless text that resembles a secret. Treat it as a safety layer, not a guarantee.
 
-Provider-aware token detection covers high-confidence shapes such as OpenAI, Anthropic, GitHub, GitLab, Hugging Face, Stripe, Slack, Telegram, SendGrid, AWS access keys, Google API keys, npm, PyPI, Docker Hub, Netlify, DigitalOcean, and Terraform Cloud tokens. Structured key-value detection preserves JSON, YAML, TOML, INI, and environment-file formatting where possible. A generic sensitive-key fallback redacts assigned values when keys contain secret-bearing segments such as `password`, `token`, `api_key`, or `client_secret`. Generic URL userinfo detection redacts passwords in `scheme://user:password@host` URLs, and HTTP Basic auth detection redacts `Authorization: Basic ...` credentials.
+## Help improve it
 
-Phone and MAC address detection are off by default to avoid noisy matches; enable them with `--redact-phone`, `--phone`, `--redact-mac-address`, or config.
-
-Custom regex rules are reported as `CUSTOM001`, `CUSTOM002`, and so on. If a custom regex defines a named group called `value`, only that group is redacted; otherwise the whole match is replaced.
-
-Custom regex rules can also set `category`, `severity`, and `description` in config or via the public `add_custom_regex()` API. The extra metadata appears in explain-mode reports and can be used to classify organization-specific secrets more precisely.
-
-Programmatic use:
-
-```python
-from shareclean import add_custom_regex
-from shareclean.detectors import get_rules
-from shareclean.redactor import sanitize
-
-rules = add_custom_regex(get_rules(), r"employee=(?P<value>EMP-[0-9]{6})")
-result = sanitize("employee=EMP-123456", rules)
-```
-
-When detectors overlap on the same text range, ShareClean emits one finding using the highest-severity rule. If severities match, it uses the most specific detector.
-
-## JSON Reports
-
-JSON reports use schema version `1.0` and do not include filenames, paths, matched values, hashes, source snippets, or masked previews.
-
-```json
-{
-  "schema_version": "1.0",
-  "source": "file",
-  "summary": {
-    "findings": 1,
-    "by_category": {
-      "credential": 1
-    },
-    "by_severity": {
-      "high": 1
-    }
-  },
-  "findings": [
-    {
-      "rule_id": "SC001",
-      "category": "credential",
-      "severity": "high",
-      "location": {
-        "start": {
-          "line": 1,
-          "column": 10
-        },
-        "end": {
-          "line": 1,
-          "column": 27
-        }
-      },
-      "replacement": "[REDACTED]"
-    }
-  ]
-}
-```
-
-Locations are 1-based. End positions are exclusive. Columns count Unicode code points after treating CRLF as one LF newline for location purposes.
-
-When `--explain` is set, each finding also includes a safe `explain` object with the rule name, source, category, severity, detector type, and a human-readable reason. The report still omits raw values, snippets, filenames, and paths.
-
-## CLI Reference
-
-```text
-usage: shareclean [-h] [--version] [--check] [--output FILE] [--report]
-                  [--explain] [--report-format {text,json}] [--config FILE]
-                  [--profile NAME] [--redact-email] [--no-redact-email]
-                  [--redact-private-ip] [--private-ip]
-                  [--no-redact-private-ip] [--no-private-ip]
-                  [--redact-phone] [--phone] [--no-redact-phone]
-                  [--no-phone]
-                  [--redact-mac-address] [--no-redact-mac-address]
-                  [--redaction-label TEXT] [--fail-on SELECTORS]
-                  [--ignore-for-check SELECTORS]
-                  [--custom-pattern REGEX]
-                  [FILE]
-```
-
-`--no-email` remains as a deprecated alias for `--no-redact-email`.
-
-Exit codes:
-
-| Code | Meaning |
-|---:|---|
-| `0` | Completed successfully |
-| `1` | Selected findings detected in `--check` mode |
-| `2` | User, I/O, config, or selector error |
-| `3` | Unexpected internal error |
-
-## Safety Model
-
-ShareClean is intentionally local and transparent:
-
-- No network calls
-- No cloud processing
-- No telemetry
-- No account or API key required
-- Original matched secret values are not stored in findings or reports
-- Input files are never modified in place
-
-## Coverage And Limitations
-
-ShareClean is pattern-based. It can miss unusual formats and can redact benign text that resembles a secret. It is not a replacement for repository secret scanners, source-history scanning, or DLP systems.
-
-The test corpus under `tests/fixtures/` uses only fake values and is split into generic, cloud, database, CI/CD, SaaS, log, YAML/JSON/env, provider-token, cookie/URL/CLI, and false-positive packs. Bug reports that change detection should add a regression fixture using clearly fake data.
+Try it with fake logs, fake configs, and fake terminal output. If it misses something or damages useful syntax, open an issue with a clearly fake reproduction. Every real failure should become a regression test.
 
 ## Development
 
-Run the test suite:
-
 ```bash
 python -m unittest discover -s tests -v
-```
-
-Run packaging checks:
-
-```bash
 python -m compileall -q src tests
 python -m build
 python -m twine check dist/*
@@ -288,4 +146,4 @@ python -m twine check dist/*
 
 ## License
 
-ShareClean is released under the [MIT License](LICENSE).
+[MIT](LICENSE)
