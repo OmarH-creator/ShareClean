@@ -118,7 +118,7 @@ shareclean app.log --phone
 shareclean app.log --custom-pattern "EMP-[0-9]{6}"
 ```
 
-Private IP, phone, and MAC redaction are enabled by default; use the corresponding `--no-*` flags if you want to turn them off.
+Private IP, phone, and MAC redaction are enabled by default; disable them with `--no-redact-private-ip`, `--no-redact-phone`, or `--no-redact-mac-address`.
 
 ## Safe reports, not secret previews
 
