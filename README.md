@@ -78,6 +78,8 @@ ShareClean never overwrites the input file in place.
 - Email addresses and local usernames in Windows, Linux, macOS, and WSL paths
 - Private IPs, phone numbers, MAC addresses, and your own custom regex rules
 
+See the full detector table in [Detection Rules](docs/detection-rules.md).
+
 It aims to preserve the useful parts of the text. For example, it keeps a database host and name while replacing only the password.
 
 ## Use it in CI or a hook
