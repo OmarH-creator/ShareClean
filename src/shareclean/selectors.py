@@ -53,7 +53,10 @@ class Selector:
 
 
 def parse_selector_values(values: Iterable[str] | None) -> list[Selector]:
-    """Parse comma-separated selector strings."""
+    """Parse comma-separated ``kind:value`` selectors, ignoring blank entries.
+
+    Supported kinds are ``rule``, ``category``, and ``severity``.
+    """
     selectors: list[Selector] = []
     for raw_value in values or []:
         for part in raw_value.split(","):
