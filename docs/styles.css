@@ -124,10 +124,10 @@ a {
 
 .hero {
   display: grid;
-  grid-template-columns: minmax(0, 0.92fr) minmax(360px, 1.08fr);
+  grid-template-columns: minmax(0, 0.9fr) minmax(360px, 1.1fr);
   align-items: center;
-  gap: 44px;
-  padding: 72px 0 58px;
+  gap: 32px;
+  padding: 36px 0 26px;
 }
 
 .hero-copy,
@@ -156,9 +156,9 @@ p {
 
 h1 {
   margin: 0;
-  max-width: 760px;
-  font-size: clamp(54px, 7vw, 88px);
-  line-height: 0.94;
+  max-width: 700px;
+  font-size: clamp(42px, 5.2vw, 62px);
+  line-height: 1;
   letter-spacing: 0;
   overflow-wrap: normal;
   word-break: normal;
@@ -180,18 +180,18 @@ h3 {
 .section-heading p {
   color: var(--muted);
   max-width: 690px;
-  font-size: 18px;
+  font-size: 16px;
 }
 
 .hero-text {
-  margin-top: 18px;
+  margin-top: 16px;
 }
 
 .hero-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  margin-top: 28px;
+  margin-top: 18px;
 }
 
 .button,
@@ -230,13 +230,13 @@ h3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
-  margin: 34px 0 0;
+  margin: 20px 0 0;
   padding: 0;
 }
 
 .proof-strip div {
-  min-height: 92px;
-  padding: 14px;
+  min-height: 74px;
+  padding: 12px;
   border: 1px solid rgba(255, 255, 255, 0.11);
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.045);
@@ -244,7 +244,7 @@ h3 {
 
 .proof-strip dt {
   color: var(--amber);
-  font-size: 26px;
+  font-size: 22px;
   font-weight: 900;
 }
 
@@ -310,8 +310,8 @@ h3 {
 }
 
 .terminal-body {
-  min-height: 300px;
-  padding: 24px;
+  min-height: 220px;
+  padding: 18px;
   color: #dbeafe;
   font-family: Consolas, Menlo, "SFMono-Regular", monospace;
   font-size: 15px;
@@ -375,11 +375,11 @@ mark,
 
 .playground,
 .rules {
-  padding: 72px 0;
+  padding: 34px 0;
 }
 
 .section-heading {
-  margin-bottom: 28px;
+  margin-bottom: 20px;
 }
 
 .tool-shell {
@@ -441,6 +441,23 @@ select {
   font-size: 14px;
 }
 
+.label-control select {
+  min-height: 30px;
+  border: 0;
+  padding: 0 24px 0 0;
+  background: transparent;
+  color: var(--text);
+}
+
+.custom-pattern-control {
+  flex: 1 1 280px;
+}
+
+.custom-pattern-control input {
+  flex: 1;
+  width: auto;
+}
+
 .toggle input {
   accent-color: var(--teal);
 }
@@ -454,7 +471,7 @@ select {
 
 .stats-row {
   display: grid;
-  grid-template-columns: 160px 160px 1fr;
+  grid-template-columns: 160px 160px 160px 1fr;
   gap: 1px;
   background: var(--line);
   border-bottom: 1px solid var(--line);
@@ -500,7 +517,7 @@ select {
 .editor-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  min-height: 430px;
+  min-height: 360px;
 }
 
 .pane {
@@ -572,6 +589,24 @@ textarea:focus,
   background: var(--panel-deep);
 }
 
+.report-panel {
+  border-top: 1px solid var(--line);
+  background: var(--panel-deep);
+}
+
+.report-panel pre {
+  min-height: 132px;
+  max-height: 210px;
+  margin: 0;
+  overflow: auto;
+  padding: 18px;
+  color: var(--muted-strong);
+  font-family: Consolas, Menlo, "SFMono-Regular", monospace;
+  font-size: 13px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
 #findingsList {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -605,7 +640,7 @@ textarea:focus,
 }
 
 .rules-grid article {
-  min-height: 170px;
+  min-height: 150px;
   border-radius: 8px;
   padding: 20px;
 }

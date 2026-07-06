@@ -27,7 +27,7 @@
       <section class="hero" aria-labelledby="hero-title">
         <div class="hero-copy">
           <p class="eyebrow">Before you paste it somewhere</p>
-          <h1 id="hero-title">Clean it before you share it.</h1>
+          <h1 id="hero-title">Clean output before sharing.</h1>
           <p class="hero-text">
             Clean logs, stack traces, config snippets, and terminal output before
             they leave your machine for an issue, ticket, chat, or AI tool.
@@ -89,12 +89,24 @@
               <option value="apiLog">API log</option>
               <option value="stackTrace">Stack trace</option>
               <option value="envSnippet">Env snippet</option>
+              <option value="ciOutput">CI output</option>
+              <option value="xmlSaml">XML/SAML</option>
             </select>
             <button class="control-button" id="sampleButton" type="button">Load</button>
             <button class="control-button" id="copyButton" type="button">Copy output</button>
+            <button class="control-button" id="copyReportButton" type="button">Copy report</button>
             <label class="label-control" for="redactionLabel">
               <span>Label</span>
               <input id="redactionLabel" type="text" value="[REDACTED]" maxlength="40" spellcheck="false">
+            </label>
+            <label class="label-control" for="checkPolicy">
+              <span>Check</span>
+              <select id="checkPolicy" aria-label="Check policy">
+                <option value="none">No check</option>
+                <option value="severity:high">High+</option>
+                <option value="category:token">Tokens</option>
+                <option value="rule:SC004">DB URLs</option>
+              </select>
             </label>
             <label class="toggle">
               <input id="emailToggle" type="checkbox" checked>
@@ -104,6 +116,18 @@
               <input id="privateIpToggle" type="checkbox" checked>
               <span>Private IP</span>
             </label>
+            <label class="toggle">
+              <input id="phoneToggle" type="checkbox" checked>
+              <span>Phone</span>
+            </label>
+            <label class="toggle">
+              <input id="macToggle" type="checkbox" checked>
+              <span>MAC</span>
+            </label>
+            <label class="label-control custom-pattern-control" for="customPattern">
+              <span>Custom regex</span>
+              <input id="customPattern" type="text" placeholder="EMP-[0-9]{6}" spellcheck="false">
+            </label>
             <p class="toolbar-status" id="copyStatus" aria-live="polite"></p>
           </div>
 
@@ -111,6 +135,10 @@
             <div>
               <span>Replacements</span>
               <strong id="replacementCount">0</strong>
+            </div>
+            <div>
+              <span>High or critical</span>
+              <strong id="riskCount">0</strong>
             </div>
             <div>
               <span>Lines scanned</span>
@@ -146,6 +174,14 @@
             </div>
             <ul id="findingsList"></ul>
           </div>
+
+          <div class="report-panel" aria-labelledby="report-title">
+            <div class="pane-title">
+              <h3 id="report-title">Safe report</h3>
+              <span>Metadata only, no original values.</span>
+            </div>
+            <pre tabindex="0"><code id="reportOutput"></code></pre>
+          </div>
         </div>
       </section>
 
@@ -173,7 +209,7 @@
           <article>
             <span class="rule-accent coral"></span>
             <h3>Privacy controls</h3>
-            <p>Private IP redaction is on by default; phone, MAC, and custom regex redaction are available in the CLI for stricter output.</p>
+            <p>Private IP, phone, and MAC redaction are on by default; custom regex and check policies help teams tighten output before sharing.</p>
           </article>
         </div>
       </section>
