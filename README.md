@@ -113,8 +113,8 @@ Useful commands:
 
 ```bash
 shareclean config show
-shareclean app.log --private-ip
-shareclean app.log --phone
+shareclean app.log --redact-private-ip
+shareclean app.log --redact-phone
 shareclean app.log --custom-pattern "EMP-[0-9]{6}"
 ```
 
