@@ -46,6 +46,14 @@ class TestConfigDiscovery(unittest.TestCase):
             config = load_config(environ={}, start=Path(tmp))
         self.assertEqual(config.profile, "default")
 
+    def test_explicit_pyproject_requires_tool_shareclean_table(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "pyproject.toml"
+            path.write_text("[project]\nname = 'demo'\n", encoding="utf-8")
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(config_path=str(path), environ={}, start=Path(tmp))
+        self.assertIn("missing [tool.shareclean] table", str(ctx.exception))
+
     def test_both_config_files_in_same_directory_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
