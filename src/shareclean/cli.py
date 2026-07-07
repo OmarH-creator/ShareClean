@@ -61,7 +61,7 @@ def _add_config_options(parser: argparse.ArgumentParser) -> None:
         dest="redact_email",
         action="store_true",
         default=None,
-        help="Enable email address detection for this run.",
+        help="Enable or re-enable email address detection for this run.",
     )
     parser.add_argument(
         "--no-redact-email",
@@ -81,8 +81,8 @@ def _add_config_options(parser: argparse.ArgumentParser) -> None:
         action="store_true",
         default=None,
         help=(
-            "Enable detection and redaction of private IPv4 and IPv6 addresses "
-            "(enabled by default)."
+            "Enable or re-enable detection and redaction of private IPv4 and IPv6 "
+            "addresses (enabled by default)."
         ),
     )
     parser.add_argument(
@@ -99,7 +99,7 @@ def _add_config_options(parser: argparse.ArgumentParser) -> None:
         dest="redact_phone",
         action="store_true",
         default=None,
-        help="Enable high-confidence phone number redaction (enabled by default).",
+        help="Enable or re-enable phone number redaction (enabled by default).",
     )
     parser.add_argument(
         "--no-redact-phone",
@@ -114,7 +114,7 @@ def _add_config_options(parser: argparse.ArgumentParser) -> None:
         dest="redact_mac_address",
         action="store_true",
         default=None,
-        help="Enable MAC address redaction (enabled by default).",
+        help="Enable or re-enable MAC address redaction (enabled by default).",
     )
     parser.add_argument(
         "--no-redact-mac-address",
