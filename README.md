@@ -32,7 +32,7 @@ callback=https://example.com/callback?token=[REDACTED]&safe=1
 
 > The playground is for trying fake text in your browser. Real use happens locally through the CLI.
 
-## Why this exists
+## Why this exists?
 
 Repository secret scanners are great for finding secrets that have already reached a repository. ShareClean is for the small moment before that: when you are about to paste developer output somewhere public or semi-public.
 
