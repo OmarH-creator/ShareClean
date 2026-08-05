@@ -68,7 +68,7 @@ shareclean app.log --report
 
 ShareClean never overwrites the input file in place.
 
-## What it helps clean?
+## What does it help clean??
 
 - Passwords, API keys, access tokens, client secrets, JWT-like values, SAML assertions, cookies, and webhook URLs
 - Connection-string passwords and URL userinfo passwords
