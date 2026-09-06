@@ -36,7 +36,7 @@ callback=https://example.com/callback?token=[REDACTED]&safe=1
 
 Repository secret scanners are great for finding secrets that have already reached a repository. ShareClean is for the small moment before that: when you are about to paste developer output somewhere public or semi-public.
 
-Use it when you want to share a broken log, a curl command, a config snippet, or terminal output without manually hunting through it first.
+Use it when you want to share a broken log, a curl command, or a config snippet, or terminal output without manually hunting through it first.
 
 ## Install
 
