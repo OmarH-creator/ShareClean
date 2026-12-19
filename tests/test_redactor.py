@@ -256,6 +256,18 @@ class TestLocationConventions(unittest.TestCase):
         self.assertEqual(finding.location.start.column, 13)
         self.assertEqual(finding.location.end.column, 17)
 
+    def test_unicode_locations_count_code_points(self) -> None:
+        for prefix, line, start, end in [
+            ("café 🌱 ", 1, 17, 21),
+            ("東京\r\ne\u0301 🌱 ", 2, 15, 19),
+        ]:
+            with self.subTest(prefix=prefix):
+                result = sanitize(prefix + "password=fake", get_rules())
+                self.assertEqual(len(result.findings), 1)
+                location = result.findings[0].location
+                self.assertEqual((location.start.line, location.start.column), (line, start))
+                self.assertEqual((location.end.line, location.end.column), (line, end))
+
     def test_crlf_counts_as_one_newline_for_locations(self) -> None:
         result = sanitize("safe\r\npassword=fake", get_rules())
         finding = result.findings[0]
