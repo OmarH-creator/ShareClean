@@ -444,6 +444,72 @@ class TestCheckMode(unittest.TestCase):
         finally:
             os.unlink(path)
 
+    def test_multiple_fail_on_selectors_with_whitespace_and_casing(self) -> None:
+        path = _write_tempfile(
+            "email=user@example.com\nREDIS_PASSWORD=redispass\n"
+        )
+        try:
+            code, out, _err = run_cli(
+                "--check",
+                "--fail-on",
+                "  RuLe : sc019 ,  Category : TOKEN ,  SEVERITY : Critical  ",
+                path,
+            )
+            self.assertEqual(code, 1)
+            self.assertEqual(out, "")
+        finally:
+            os.unlink(path)
+
+    def test_multiple_ignore_for_check_selectors_with_whitespace_and_casing(self) -> None:
+        path = _write_tempfile(
+            "email=user@example.com\n"
+            "REDIS_PASSWORD=redispass\n"
+            "Authorization: Bearer fake-token\n"
+        )
+        try:
+            code, out, _err = run_cli(
+                "--check",
+                "--ignore-for-check",
+                " , Category : PII_EMAIL ,  RULE : sc019 , ",
+                path,
+            )
+            self.assertEqual(code, 1)
+            self.assertEqual(out, "")
+
+            code, out, _err = run_cli(
+                "--check",
+                "--ignore-for-check",
+                " Category : PII_EMAIL ,  RULE : sc019 ,  Severity : High ",
+                path,
+            )
+            self.assertEqual(code, 0)
+            self.assertEqual(out, "")
+        finally:
+            os.unlink(path)
+
+    def test_malformed_selector_errors_stay_user_friendly(self) -> None:
+        path = _write_tempfile("password=fake\n")
+        cases = [
+            ("--fail-on", "severity", "Invalid selector 'severity'; expected kind:value."),
+            ("--fail-on", "foo:bar", "Unknown selector kind: foo"),
+            ("--fail-on", "rule:SC999", "Unknown rule selector: SC999"),
+            ("--fail-on", "severity:urgent", "Unknown severity selector: urgent"),
+            (
+                "--ignore-for-check",
+                "rule:SC001, badentry",
+                "Invalid selector 'badentry'; expected kind:value.",
+            ),
+        ]
+        try:
+            for flag, selector, expected_error in cases:
+                with self.subTest(flag=flag, selector=selector):
+                    code, out, err = run_cli("--check", flag, selector, path)
+                    self.assertEqual(code, 2)
+                    self.assertEqual(out, "")
+                    self.assertIn(expected_error, err)
+        finally:
+            os.unlink(path)
+
 
 class TestConfigShow(unittest.TestCase):
     def test_config_show_reads_no_input_and_requires_no_file(self) -> None:
