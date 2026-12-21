@@ -319,6 +319,186 @@ class TestOverlapHandling(unittest.TestCase):
         self.assertEqual(len(result.findings), 1)
         self.assertEqual(result.findings[0].rule_id, "SC004")
 
+    def test_equal_severity_overlap_prefers_higher_specificity_regardless_of_rule_order(
+        self,
+    ) -> None:
+        broad = Rule(
+            rule_id="CUSTOM001",
+            name="Broad fake token",
+            category="custom",
+            severity="high",
+            pattern=re.compile(r"fake-[a-z0-9-]+"),
+            replacement="[BROAD]",
+            specificity=50,
+        )
+        specific = Rule(
+            rule_id="CUSTOM002",
+            name="Specific fake token",
+            category="custom",
+            severity="high",
+            pattern=re.compile(r"fake-token-\d+"),
+            replacement="[SPECIFIC]",
+            specificity=55,
+        )
+        text = "value=fake-token-1234"
+        for rules in ([broad, specific], [specific, broad]):
+            with self.subTest(order=[rule.rule_id for rule in rules]):
+                result = sanitize(text, rules)
+                self.assertEqual(result.cleaned_text, "value=[SPECIFIC]")
+                self.assertEqual(
+                    [finding.rule_id for finding in result.findings],
+                    ["CUSTOM002"],
+                )
+
+    def test_equal_severity_and_specificity_tie_breaks_by_span_start_and_rule_id(
+        self,
+    ) -> None:
+        cases = [
+            (
+                "longer_span_wins",
+                "prefix fake-token-1234 suffix",
+                Rule(
+                    rule_id="CUSTOM_SHORT",
+                    name="Short overlap",
+                    category="custom",
+                    severity="high",
+                    pattern=re.compile(r"fake-token-123"),
+                    replacement="[SHORT]",
+                    specificity=60,
+                ),
+                Rule(
+                    rule_id="CUSTOM_LONG",
+                    name="Long overlap",
+                    category="custom",
+                    severity="high",
+                    pattern=re.compile(r"fake-token-1234"),
+                    replacement="[LONG]",
+                    specificity=60,
+                ),
+                "prefix [LONG] suffix",
+                "CUSTOM_LONG",
+            ),
+            (
+                "earlier_start_wins_on_equal_span_length",
+                "prefix abcdef suffix",
+                Rule(
+                    rule_id="CUSTOM_LATER",
+                    name="Later equal-length span",
+                    category="custom",
+                    severity="high",
+                    pattern=re.compile(r"bcde"),
+                    replacement="[LATER]",
+                    specificity=60,
+                ),
+                Rule(
+                    rule_id="CUSTOM_EARLIER",
+                    name="Earlier equal-length span",
+                    category="custom",
+                    severity="high",
+                    pattern=re.compile(r"abcd"),
+                    replacement="[EARLIER]",
+                    specificity=60,
+                ),
+                "prefix [EARLIER]ef suffix",
+                "CUSTOM_EARLIER",
+            ),
+            (
+                "lexicographic_rule_id_wins_on_exact_same_span",
+                "prefix fake-same-span suffix",
+                Rule(
+                    rule_id="CUSTOM_B",
+                    name="Second rule id",
+                    category="custom",
+                    severity="high",
+                    pattern=re.compile(r"fake-same-span"),
+                    replacement="[B]",
+                    specificity=60,
+                ),
+                Rule(
+                    rule_id="CUSTOM_A",
+                    name="First rule id",
+                    category="custom",
+                    severity="high",
+                    pattern=re.compile(r"fake-same-span"),
+                    replacement="[A]",
+                    specificity=60,
+                ),
+                "prefix [A] suffix",
+                "CUSTOM_A",
+            ),
+        ]
+        for label, text, first_rule, second_rule, expected_cleaned, expected_id in cases:
+            for rules in ([first_rule, second_rule], [second_rule, first_rule]):
+                with self.subTest(case=label, order=[rule.rule_id for rule in rules]):
+                    result = sanitize(text, rules)
+                    self.assertEqual(result.cleaned_text, expected_cleaned)
+                    self.assertEqual(
+                        [finding.rule_id for finding in result.findings],
+                        [expected_id],
+                    )
+
+    def test_overlap_tie_resolution_is_deterministic_across_repeated_runs(self) -> None:
+        rules = [
+            Rule(
+                rule_id="CUSTOM_Z",
+                name="Same span Z",
+                category="custom",
+                severity="medium",
+                pattern=re.compile(r"fake-tie-01"),
+                replacement="[Z]",
+                specificity=40,
+            ),
+            Rule(
+                rule_id="CUSTOM_A",
+                name="Same span A",
+                category="custom",
+                severity="medium",
+                pattern=re.compile(r"fake-tie-01"),
+                replacement="[A]",
+                specificity=40,
+            ),
+            Rule(
+                rule_id="CUSTOM_NEAR_B",
+                name="Near span B",
+                category="custom",
+                severity="medium",
+                pattern=re.compile(r"fake-tie-0"),
+                replacement="[NEAR_B]",
+                specificity=40,
+            ),
+            Rule(
+                rule_id="CUSTOM_SHIFT_2",
+                name="Shifted overlap 2",
+                category="custom",
+                severity="medium",
+                pattern=re.compile(r"bcdef"),
+                replacement="[SHIFT_2]",
+                specificity=40,
+            ),
+            Rule(
+                rule_id="CUSTOM_SHIFT_1",
+                name="Shifted overlap 1",
+                category="custom",
+                severity="medium",
+                pattern=re.compile(r"abcde"),
+                replacement="[SHIFT_1]",
+                specificity=40,
+            ),
+        ]
+        text = "first=fake-tie-01 second=abcdef"
+        baseline = sanitize(text, rules)
+        self.assertEqual(baseline.cleaned_text, "first=[A] second=[SHIFT_1]f")
+        self.assertEqual(
+            [finding.rule_id for finding in baseline.findings],
+            ["CUSTOM_A", "CUSTOM_SHIFT_1"],
+        )
+
+        for iteration in range(20):
+            ordered_rules = rules if iteration % 2 == 0 else list(reversed(rules))
+            result = sanitize(text, ordered_rules)
+            self.assertEqual(result.cleaned_text, baseline.cleaned_text)
+            self.assertEqual(result.findings, baseline.findings)
+
 
 if __name__ == "__main__":
     unittest.main()
