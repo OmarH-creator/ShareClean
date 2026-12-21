@@ -7,7 +7,7 @@ import os
 import sys
 import tempfile
 import unittest
-from io import StringIO
+from io import BytesIO, StringIO
 from pathlib import Path
 from unittest.mock import patch
 
@@ -120,6 +120,90 @@ class TestNormalMode(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertEqual(out, "")
         self.assertIn("File not found", err)
+
+    def test_stdin_io_failures_exit_2(self) -> None:
+        class ReadErrorStdin:
+            def read(self) -> str:
+                raise OSError("stdin closed")
+
+        class DecodeErrorStdin:
+            encoding = "utf-8"
+            errors = "strict"
+            buffer = BytesIO(b"password=fake-secret-\xff")
+
+        class BufferErrorStdin:
+            @property
+            def buffer(self) -> object:
+                raise OSError("buffer unavailable")
+
+        cases = [
+            ("read", ReadErrorStdin(), "stdin closed"),
+            ("decode", DecodeErrorStdin(), "utf-8"),
+            ("buffer", BufferErrorStdin(), "buffer unavailable"),
+        ]
+        for label, fake_stdin, expected_detail in cases:
+            with self.subTest(case=label):
+                stdout = StringIO()
+                stderr = StringIO()
+                with (
+                    patch("sys.argv", ["shareclean"]),
+                    patch("sys.stdin", fake_stdin),
+                    patch("sys.stdout", stdout),
+                    patch("sys.stderr", stderr),
+                ):
+                    from shareclean.cli import main  # noqa: PLC0415
+
+                    code = main()
+
+                self.assertEqual(code, 2)
+                self.assertEqual(stdout.getvalue(), "")
+                err = stderr.getvalue()
+                self.assertIn("Error: Cannot read from stdin:", err)
+                self.assertIn(expected_detail, err)
+                self.assertNotIn("fake-secret", err)
+
+    def test_stdout_io_failures_exit_2(self) -> None:
+        class WriteErrorStdout:
+            def write(self, text: str) -> int:
+                raise OSError("broken pipe")
+
+        class EncodeErrorStdout:
+            encoding = "ascii"
+            errors = "strict"
+
+            def __init__(self) -> None:
+                self.buffer = BytesIO()
+
+        class BufferErrorStdout:
+            @property
+            def buffer(self) -> object:
+                raise OSError("buffer unavailable")
+
+        cases = [
+            ("write", WriteErrorStdout(), "password=fake-secret-value\n", "broken pipe"),
+            ("encode", EncodeErrorStdout(), "note=\u2603 password=fake-secret-value\n", "ascii"),
+            ("buffer", BufferErrorStdout(), "password=fake-secret-value\n", "buffer unavailable"),
+        ]
+        for label, fake_stdout, stdin_text, expected_detail in cases:
+            with self.subTest(case=label):
+                stderr = StringIO()
+                with (
+                    patch("sys.argv", ["shareclean"]),
+                    patch("sys.stdin", StringIO(stdin_text)),
+                    patch("sys.stdout", fake_stdout),
+                    patch("sys.stderr", stderr),
+                ):
+                    from shareclean.cli import main  # noqa: PLC0415
+
+                    code = main()
+
+                self.assertEqual(code, 2)
+                err = stderr.getvalue()
+                self.assertIn("Error: Cannot write to stdout:", err)
+                self.assertIn(expected_detail, err)
+                self.assertNotIn("fake-secret", err)
+                if isinstance(fake_stdout, EncodeErrorStdout):
+                    self.assertEqual(fake_stdout.buffer.getvalue(), b"")
 
     def test_configured_check_policy_does_not_fail_normal_sanitization(self) -> None:
         path = _write_tempfile("password=fake-secret-value\n")

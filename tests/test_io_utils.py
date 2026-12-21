@@ -134,6 +134,54 @@ class TestReadInputFromStdin(unittest.TestCase):
         self.assertEqual(text, "alpha\r\nbeta\r\n")
         self.assertEqual(input_name, "stdin")
 
+    def test_stdin_read_failures_raise_share_clean_io_error(self):
+        class FailingStdin:
+            def read(self):
+                raise OSError("stdin closed")
+
+        class FailingBuffer:
+            def read(self):
+                raise OSError("stream interrupted")
+
+        class BufferReadStdin:
+            buffer = FailingBuffer()
+
+        class BufferAccessStdin:
+            @property
+            def buffer(self):
+                raise OSError("buffer unavailable")
+
+        cases = [
+            ("text_read", FailingStdin(), "stdin closed"),
+            ("buffer_read", BufferReadStdin(), "stream interrupted"),
+            ("buffer_access", BufferAccessStdin(), "buffer unavailable"),
+        ]
+        for label, fake_stdin, detail in cases:
+            with self.subTest(case=label):
+                with patch("shareclean.io_utils.sys") as mock_sys:
+                    mock_sys.stdin = fake_stdin
+                    with self.assertRaises(ShareCleanIOError) as ctx:
+                        read_input(None)
+                self.assertIn(f"Error: Cannot read from stdin: {detail}", str(ctx.exception))
+                self.assertIsInstance(ctx.exception.__cause__, OSError)
+
+    def test_stdin_buffer_decode_failure_raises_share_clean_io_error(self):
+        class FakeStdin:
+            encoding = "utf-8"
+            errors = "strict"
+            buffer = io.BytesIO(b"password=fake-secret-\xff")
+
+        with patch("shareclean.io_utils.sys") as mock_sys:
+            mock_sys.stdin = FakeStdin()
+            with self.assertRaises(ShareCleanIOError) as ctx:
+                read_input(None)
+
+        message = str(ctx.exception)
+        self.assertIn("Error: Cannot read from stdin:", message)
+        self.assertIn("utf-8", message)
+        self.assertNotIn("fake-secret", message)
+        self.assertIsInstance(ctx.exception.__cause__, UnicodeDecodeError)
+
 
 # ---------------------------------------------------------------------------
 # write_output — path == input_path guard
@@ -299,6 +347,60 @@ class TestWriteOutputToStdout(unittest.TestCase):
             write_output("alpha\r\nbeta\r\n", None, None)
 
         self.assertEqual(fake_stdout.buffer.getvalue(), b"alpha\r\nbeta\r\n")
+
+    def test_stdout_write_failures_raise_share_clean_io_error(self):
+        class FailingStdout:
+            def write(self, text):
+                raise OSError("broken pipe")
+
+        class FailingBuffer:
+            def write(self, data):
+                raise BrokenPipeError("pipe closed")
+
+        class BufferWriteStdout:
+            encoding = "utf-8"
+            errors = "strict"
+            buffer = FailingBuffer()
+
+        class BufferAccessStdout:
+            @property
+            def buffer(self):
+                raise OSError("buffer unavailable")
+
+        cases = [
+            ("text_write", FailingStdout(), "broken pipe", OSError),
+            ("buffer_write", BufferWriteStdout(), "pipe closed", BrokenPipeError),
+            ("buffer_access", BufferAccessStdout(), "buffer unavailable", OSError),
+        ]
+        for label, fake_stdout, detail, exc_type in cases:
+            with self.subTest(case=label):
+                with patch("shareclean.io_utils.sys") as mock_sys:
+                    mock_sys.stdout = fake_stdout
+                    with self.assertRaises(ShareCleanIOError) as ctx:
+                        write_output("sanitized output\n", None, None)
+                self.assertIn(f"Error: Cannot write to stdout: {detail}", str(ctx.exception))
+                self.assertIsInstance(ctx.exception.__cause__, exc_type)
+
+    def test_stdout_buffer_encode_failure_raises_share_clean_io_error(self):
+        class FakeStdout:
+            encoding = "ascii"
+            errors = "strict"
+
+            def __init__(self):
+                self.buffer = io.BytesIO()
+
+        fake_stdout = FakeStdout()
+        with patch("shareclean.io_utils.sys") as mock_sys:
+            mock_sys.stdout = fake_stdout
+            with self.assertRaises(ShareCleanIOError) as ctx:
+                write_output("note=\u2603 password=fake-secret-value\n", None, None)
+
+        message = str(ctx.exception)
+        self.assertIn("Error: Cannot write to stdout:", message)
+        self.assertIn("ascii", message)
+        self.assertNotIn("fake-secret", message)
+        self.assertEqual(fake_stdout.buffer.getvalue(), b"")
+        self.assertIsInstance(ctx.exception.__cause__, UnicodeEncodeError)
 
 
 # ---------------------------------------------------------------------------
