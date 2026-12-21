@@ -375,6 +375,73 @@ class TestRedactionFlags(unittest.TestCase):
         finally:
             os.unlink(path)
 
+    def test_config_custom_pattern_flags_change_redaction_behavior(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            config_path = Path(tmp_dir) / ".shareclean.toml"
+            config_path.write_text(
+                "\n".join(
+                    [
+                        "custom_patterns = [",
+                        "  { name = 'CaseCode', pattern = 'EMP-[0-9]{6}', flags = 'ignorecase' },",
+                        "  { name = 'LineCode', pattern = '^LINE-[0-9]{4}', flags = 'm' },",
+                        "  { name = 'BlockCode', pattern = 'BLK_START.*BLK_END', flags = 'dotall' },",
+                        "]",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            input_path = Path(tmp_dir) / "input.txt"
+            input_path.write_text(
+                "user emp-123456\nLINE-9876\nBLK_START\nfake-a\nfake-b\nBLK_END\n",
+                encoding="utf-8",
+            )
+            code, out, _err = run_cli("--config", str(config_path), str(input_path))
+            self.assertEqual(code, 0)
+            self.assertEqual(
+                out.replace("\r\n", "\n"),
+                "user [REDACTED]\n[REDACTED]\n[REDACTED]\n",
+            )
+
+    def test_cli_custom_pattern_inline_flags_change_redaction_behavior(self) -> None:
+        cases = [
+            ("ignorecase", r"(?i)EMP-[0-9]{6}", "user emp-123456\n", "user [REDACTED]\n"),
+            (
+                "multiline",
+                r"(?m)^LINE-[0-9]{4}",
+                "head\nLINE-9876\ntail\n",
+                "head\n[REDACTED]\ntail\n",
+            ),
+            (
+                "dotall",
+                r"(?s)BLK_START.*BLK_END",
+                "BLK_START\nfake-a\nBLK_END\n",
+                "[REDACTED]\n",
+            ),
+        ]
+        for label, pattern, content, expected in cases:
+            with self.subTest(flag=label):
+                path = _write_tempfile(content)
+                try:
+                    code, out, _err = run_cli("--custom-pattern", pattern, path)
+                    self.assertEqual(code, 0)
+                    self.assertEqual(out.replace("\r\n", "\n"), expected)
+                finally:
+                    os.unlink(path)
+
+    def test_config_invalid_custom_pattern_flag_exits_2(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            config_path = Path(tmp_dir) / ".shareclean.toml"
+            config_path.write_text(
+                "custom_patterns = [{ name = 'Bad', pattern = 'EMP-[0-9]{6}', flags = 'bogus' }]\n",
+                encoding="utf-8",
+            )
+            input_path = Path(tmp_dir) / "input.txt"
+            input_path.write_text("user emp-123456\n", encoding="utf-8")
+            code, out, err = run_cli("--config", str(config_path), str(input_path))
+            self.assertEqual(code, 2)
+            self.assertEqual(out, "")
+            self.assertIn("unknown custom pattern flag: bogus", err)
+
 
 class TestJsonReport(unittest.TestCase):
     def test_json_report_uses_v1_schema_and_safe_source(self) -> None:
