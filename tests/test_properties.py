@@ -6,9 +6,10 @@ import json
 import random
 import unittest
 
-from shareclean.detectors import get_rules
+from shareclean.detectors import VALID_CATEGORIES, VALID_SEVERITIES, get_rules
 from shareclean.redactor import sanitize
 from shareclean.report import format_json_report, format_text_report
+from shareclean.selectors import VALID_RULE_IDS, Selector, parse_selector_values
 
 SEED = 42
 ITERATIONS = 100
@@ -55,6 +56,43 @@ class TestReportPrivacy(unittest.TestCase):
             self.assertNotIn("internal-project", report)
             self.assertNotIn("app.log", report)
         self.assertIsInstance(json.loads(json_report), dict)
+
+
+def _mix_case(rng: random.Random, text: str) -> str:
+    return "".join(ch.upper() if rng.choice([True, False]) else ch.lower() for ch in text)
+
+
+class TestSelectorParsingInvariants(unittest.TestCase):
+    def test_whitespace_and_case_normalization_match_canonical_selectors(self) -> None:
+        rng = random.Random(SEED)
+        rule_values = sorted(VALID_RULE_IDS) + ["CUSTOM001", "CUSTOM42"]
+        category_values = sorted(VALID_CATEGORIES)
+        severity_values = sorted(VALID_SEVERITIES)
+        spaces = ["", " ", "  ", "\t", " \t "]
+
+        for _ in range(ITERATIONS):
+            expected = [
+                Selector(kind="rule", value=rng.choice(rule_values)),
+                Selector(kind="category", value=rng.choice(category_values)),
+                Selector(kind="severity", value=rng.choice(severity_values)),
+            ]
+            rng.shuffle(expected)
+
+            parts = []
+            for sel in expected:
+                raw_kind = _mix_case(rng, sel.kind)
+                raw_value = _mix_case(rng, sel.value)
+                part = (
+                    f"{rng.choice(spaces)}{raw_kind}{rng.choice(spaces)}:"
+                    f"{rng.choice(spaces)}{raw_value}{rng.choice(spaces)}"
+                )
+                parts.append(part)
+
+            combined = f"{rng.choice(spaces)},".join(parts)
+            if rng.choice([True, False]):
+                combined = f" , {combined} , "
+
+            self.assertEqual(parse_selector_values([combined]), expected)
 
 
 if __name__ == "__main__":
