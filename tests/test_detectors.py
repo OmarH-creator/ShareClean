@@ -241,6 +241,29 @@ class TestDetectorRedaction(unittest.TestCase):
             "/mnt/c/Users/[USER]/project",
         )
 
+    def test_user_path_redaction_is_idempotent(self) -> None:
+        samples = [
+            ("/home/fakeuser/project", "/home/[USER]/project"),
+            ("/Users/fakeuser/project", "/Users/[USER]/project"),
+            (r"C:\Users\FakeUser\Desktop\project", r"C:\Users\[USER]\Desktop\project"),
+            ("/mnt/c/Users/FakeUser/project", "/mnt/c/Users/[USER]/project"),
+        ]
+        rules = get_rules()
+        for raw, expected in samples:
+            with self.subTest(raw=raw):
+                first = sanitize(raw, rules)
+                self.assertEqual(first.cleaned_text, expected)
+                self.assertTrue(any(f.rule_id == "SC006" for f in first.findings))
+
+                second = sanitize(first.cleaned_text, rules)
+                self.assertEqual(second.cleaned_text, expected)
+                self.assertEqual(second.findings, [])
+
+    def test_user_path_near_placeholder_still_redacts(self) -> None:
+        result = sanitize("/home/[USER]extra/project", get_rules())
+        self.assertEqual(result.cleaned_text, "/home/[USER]/project")
+        self.assertEqual([f.rule_id for f in result.findings], ["SC006"])
+
     def test_private_ip_redacted_when_enabled(self) -> None:
         self.assertEqual(
             _sanitize_with_rule(
