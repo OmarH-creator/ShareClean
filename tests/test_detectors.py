@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import unittest
 
-from shareclean.detectors import add_custom_regex, get_rules
+from shareclean.detectors import add_custom_regex, custom_regex_rules, get_rules
 from shareclean.redactor import sanitize
 
 
@@ -488,6 +488,60 @@ class TestCustomRegexRules(unittest.TestCase):
     def test_add_custom_regex_rejects_invalid_category(self) -> None:
         with self.assertRaises(ValueError):
             add_custom_regex([], r"EMP-\d{6}", category="nope")
+
+    def test_custom_regex_ignorecase_flag_changes_matching(self) -> None:
+        text = "assignee emp-123456"
+        default_rules = custom_regex_rules([{"pattern": r"EMP-[0-9]{6}"}])
+        self.assertEqual(sanitize(text, default_rules).cleaned_text, text)
+
+        for flag_value in ("i", "ignorecase", "ignore_case"):
+            with self.subTest(flags=flag_value):
+                rules = custom_regex_rules(
+                    [{"pattern": r"EMP-[0-9]{6}", "flags": flag_value}]
+                )
+                result = sanitize(text, rules)
+                self.assertEqual(result.cleaned_text, "assignee [REDACTED]")
+                self.assertEqual(len(result.findings), 1)
+
+    def test_custom_regex_multiline_flag_changes_matching(self) -> None:
+        text = "header ok\nEMP-123456\nfooter ok"
+        default_rules = custom_regex_rules([{"pattern": r"^EMP-[0-9]{6}$"}])
+        self.assertEqual(sanitize(text, default_rules).cleaned_text, text)
+
+        for flag_value in ("m", "multiline"):
+            with self.subTest(flags=flag_value):
+                rules = custom_regex_rules(
+                    [{"pattern": r"^EMP-[0-9]{6}$", "flags": flag_value}]
+                )
+                result = sanitize(text, rules)
+                self.assertEqual(
+                    result.cleaned_text,
+                    "header ok\n[REDACTED]\nfooter ok",
+                )
+                self.assertEqual(len(result.findings), 1)
+
+    def test_custom_regex_dotall_flag_changes_matching(self) -> None:
+        text = "BEGIN_CUSTOM\nfake-line-1\nfake-line-2\nEND_CUSTOM"
+        default_rules = custom_regex_rules([{"pattern": r"BEGIN_CUSTOM.*END_CUSTOM"}])
+        self.assertEqual(sanitize(text, default_rules).cleaned_text, text)
+
+        for flag_value in ("s", "dotall"):
+            with self.subTest(flags=flag_value):
+                rules = custom_regex_rules(
+                    [{"pattern": r"BEGIN_CUSTOM.*END_CUSTOM", "flags": flag_value}]
+                )
+                result = sanitize(text, rules)
+                self.assertEqual(result.cleaned_text, "[REDACTED]")
+                self.assertEqual(len(result.findings), 1)
+
+    def test_custom_regex_combined_flags_apply_together(self) -> None:
+        text = "prefix\nSTART:\nfake-payload\n:END\nsuffix"
+        rules = custom_regex_rules(
+            [{"pattern": r"^start:.*:end$", "flags": "ignorecase, multiline, dotall"}]
+        )
+        result = sanitize(text, rules)
+        self.assertEqual(result.cleaned_text, "prefix\n[REDACTED]\nsuffix")
+        self.assertEqual(len(result.findings), 1)
 
 
 if __name__ == "__main__":

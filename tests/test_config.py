@@ -238,6 +238,46 @@ class TestCustomPatternsConfig(unittest.TestCase):
                         load_config(environ={}, start=Path(tmp))
                 self.assertIn(expected, str(ctx.exception))
 
+    def test_custom_pattern_valid_flags_load(self) -> None:
+        cases = [
+            "i",
+            "ignorecase",
+            "ignore_case",
+            "m",
+            "multiline",
+            "s",
+            "dotall",
+            "ignorecase, m, dotall",
+        ]
+        for flag_value in cases:
+            with self.subTest(flags=flag_value):
+                with tempfile.TemporaryDirectory() as tmp:
+                    path = Path(tmp) / ".shareclean.toml"
+                    path.write_text(
+                        f"custom_patterns = [{{ name = 'Code', pattern = 'EMP-[0-9]{{6}}', flags = '{flag_value}' }}]\n",
+                        encoding="utf-8",
+                    )
+                    config = load_config(environ={}, start=Path(tmp))
+                self.assertEqual(config.custom_patterns[0]["flags"], flag_value)
+
+    def test_invalid_custom_pattern_flags_error(self) -> None:
+        cases = [
+            ("flags = 'x'", "unknown custom pattern flag: x"),
+            ("flags = 'i, bogus'", "unknown custom pattern flag: bogus"),
+            ("flags = 123", "custom pattern flags must be a string"),
+        ]
+        for flag_field, expected in cases:
+            with self.subTest(flag_field=flag_field):
+                with tempfile.TemporaryDirectory() as tmp:
+                    path = Path(tmp) / ".shareclean.toml"
+                    path.write_text(
+                        f"custom_patterns = [{{ name = 'Bad', pattern = 'EMP-[0-9]{{6}}', {flag_field} }}]\n",
+                        encoding="utf-8",
+                    )
+                    with self.assertRaises(ConfigError) as ctx:
+                        load_config(environ={}, start=Path(tmp))
+                self.assertIn(expected, str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main()
