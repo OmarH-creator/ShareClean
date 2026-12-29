@@ -1007,6 +1007,10 @@ _EMAIL = Rule(
     prefilter_literals=_EMAIL_HINTS,
 )
 
+def _is_unredacted_user_path(match: re.Match[str]) -> bool:
+    return not _already_redacted_group_value(match, "user", "[USER]")
+
+
 _WINDOWS_USER_PATH = Rule(
     rule_id="SC006",
     name="Windows local user path",
@@ -1016,6 +1020,7 @@ _WINDOWS_USER_PATH = Rule(
     replacement="[USER]",
     specificity=40,
     redact_span=_group_span("user"),
+    is_valid=_is_unredacted_user_path,
     prefilter_literals=_USER_PATH_HINTS,
 )
 
@@ -1028,6 +1033,7 @@ _UNIX_USER_PATH = Rule(
     replacement="[USER]",
     specificity=40,
     redact_span=_group_span("user"),
+    is_valid=_is_unredacted_user_path,
     prefilter_literals=_USER_PATH_HINTS,
 )
 
@@ -1040,6 +1046,7 @@ _WSL_USER_PATH = Rule(
     replacement="[USER]",
     specificity=40,
     redact_span=_group_span("user"),
+    is_valid=_is_unredacted_user_path,
     prefilter_literals=_USER_PATH_HINTS,
 )
 
