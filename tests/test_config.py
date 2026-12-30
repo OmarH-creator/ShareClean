@@ -68,6 +68,58 @@ class TestConfigDiscovery(unittest.TestCase):
         self.assertIn(str(path.resolve()), str(ctx.exception))
 
 
+class TestExplicitConfig(unittest.TestCase):
+    def test_missing_file_does_not_fall_back_to_discovery(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            (root / ".shareclean.toml").write_text("redact_email = false\n", encoding="utf-8")
+            path = root / "missing.toml"
+            with self.assertRaises(ConfigError) as ctx:
+                load_config(config_path=str(path), environ={}, start=root)
+        self.assertEqual(str(ctx.exception), f"Config error: config file not found: {path}")
+
+    def test_unreadable_file_reports_the_path(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp).resolve() / ".shareclean.toml"
+            path.touch()
+            with (
+                patch.object(Path, "open", side_effect=PermissionError),
+                self.assertRaises(ConfigError) as ctx,
+            ):
+                load_config(config_path=str(path), environ={})
+        self.assertEqual(str(ctx.exception), f"Config error in {path}: cannot read file")
+
+    def test_pyproject_requires_a_shareclean_table(self) -> None:
+        cases = [
+            ("[project]\nname = 'demo'\n", "missing [tool.shareclean] table"),
+            ("[tool.other]\n", "missing [tool.shareclean] table"),
+            ("[tool]\nshareclean = true\n", "[tool.shareclean] must be a table"),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp).resolve() / "pyproject.toml"
+            for content, reason in cases:
+                with self.subTest(content=content):
+                    path.write_text(content, encoding="utf-8")
+                    with self.assertRaises(ConfigError) as ctx:
+                        load_config(config_path=str(path), environ={})
+                    self.assertEqual(str(ctx.exception), f"Config error in {path}: {reason}")
+
+    def test_malformed_toml_reports_the_path_and_parse_error(self) -> None:
+        cases = [
+            (".shareclean.toml", "redact_email = \n"),
+            ("pyproject.toml", "[tool.shareclean]\nredact_email = \n"),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, content in cases:
+                with self.subTest(name=name):
+                    path = Path(tmp).resolve() / name
+                    path.write_text(content, encoding="utf-8")
+                    with self.assertRaises(ConfigError) as ctx:
+                        load_config(config_path=str(path), environ={})
+                    self.assertIn(f"Config error in {path}:", str(ctx.exception))
+                    self.assertIn("Invalid value", str(ctx.exception))
+
+
 class TestProfilesAndPrecedence(unittest.TestCase):
     def test_profile_overlays_base_config(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

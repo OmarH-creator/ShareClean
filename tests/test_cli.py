@@ -121,6 +121,14 @@ class TestNormalMode(unittest.TestCase):
         self.assertEqual(out, "")
         self.assertIn("File not found", err)
 
+    def test_missing_config_exits_2_without_output(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp).resolve() / "missing.toml"
+            code, out, err = run_cli("--config", str(path), stdin_text="example input\n")
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertEqual(err, f"Config error: config file not found: {path}\n")
+
     def test_stdin_io_failures_exit_2(self) -> None:
         class ReadErrorStdin:
             def read(self) -> str:
@@ -663,6 +671,15 @@ class TestCheckMode(unittest.TestCase):
 
 
 class TestConfigShow(unittest.TestCase):
+    def test_explicit_pyproject_without_shareclean_exits_2(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp).resolve() / "pyproject.toml"
+            path.write_text("[project]\nname = 'demo'\n", encoding="utf-8")
+            code, out, err = run_cli("config", "show", "--config", str(path))
+        self.assertEqual(code, 2)
+        self.assertEqual(out, "")
+        self.assertEqual(err, f"Config error in {path}: missing [tool.shareclean] table\n")
+
     def test_config_show_reads_no_input_and_requires_no_file(self) -> None:
         code, out, err = run_cli("config", "show", stdin_text="password=fake\n")
         self.assertEqual(code, 0)
