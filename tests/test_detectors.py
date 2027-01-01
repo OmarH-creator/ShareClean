@@ -448,6 +448,34 @@ class TestDetectorRedaction(unittest.TestCase):
             "kubectl create secret generic demo --from-literal=password=[REDACTED]",
         )
 
+    def test_docker_login_preserves_shell_punctuation(self) -> None:
+        samples = [
+            ("docker login -p fake-docker-pass)", "docker login -p [REDACTED])"),
+            ("docker login -p fake-docker-pass]", "docker login -p [REDACTED]]"),
+            ("docker login -p fake-docker-pass}", "docker login -p [REDACTED]}"),
+            ("docker login -p fake-docker-pass;", "docker login -p [REDACTED];"),
+            ("docker login -p fake-docker-pass,", "docker login -p [REDACTED],"),
+            ("docker login -p fake-docker-pass>", "docker login -p [REDACTED]>"),
+        ]
+        for raw, expected in samples:
+            with self.subTest(raw=raw):
+                self.assertEqual(_sanitize_with_rule("SC016", raw), expected)
+
+    def test_kubectl_literal_preserves_shell_punctuation(self) -> None:
+        text = "kubectl create secret generic demo --from-literal=password=fake-kube-pass)"
+        self.assertEqual(
+            _sanitize_with_rule("SC016", text),
+            "kubectl create secret generic demo --from-literal=password=[REDACTED])",
+        )
+
+    def test_container_secret_redaction_is_idempotent(self) -> None:
+        text = "docker login -p fake-docker-pass)"
+        first = sanitize(text, get_rules())
+        self.assertEqual(first.cleaned_text, "docker login -p [REDACTED])")
+        second = sanitize(first.cleaned_text, get_rules())
+        self.assertEqual(second.cleaned_text, first.cleaned_text)
+        self.assertEqual(second.findings, [])
+
     def test_phone_number_redacted_when_enabled(self) -> None:
         self.assertEqual(
             _sanitize_with_rule(
